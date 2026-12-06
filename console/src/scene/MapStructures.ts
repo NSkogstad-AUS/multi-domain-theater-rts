@@ -41,6 +41,26 @@ type Tile = {
   retryAt: number;
 };
 
+/**
+ * Flat features (roads, runways, aprons, built-up areas) are height-sampled
+ * only at their vertices, so terrain between vertices can cut through them.
+ * Pull their log depth ~0.5% toward the camera: enough to stay above the
+ * ground they lie on, far too little to show through hills in front.
+ */
+export const DRAPE_DEPTH_BIAS = 0.0003;
+export function drapeOverTerrain(material: THREE.Material) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <logdepthbuf_fragment>",
+      `#include <logdepthbuf_fragment>
+#if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
+gl_FragDepth -= ${DRAPE_DEPTH_BIAS.toFixed(6)};
+#endif`,
+    );
+  };
+  material.customProgramCacheKey = () => "map-structure-drape-v1";
+}
+
 export async function decompressStructures(
   buffer: ArrayBuffer,
   entry: StructureEntry,
@@ -154,15 +174,20 @@ export class MapStructures {
     private status: (message: string) => void = () => {},
   ) {
     this.root = `/terrains/${terrain.id}/structures/`;
-    this.material = ["#c4c4c4", "#9c9c9c", "#3a3a3a", "#8a8a8a", "#747474"].map(
-      (color) =>
-        new THREE.MeshStandardMaterial({
+    // buildings, roads, runways, aprons, built-up areas. Area fills stay a
+    // faint tint over the #474747 lowland so they do not read as white blotches.
+    this.material = ["#c4c4c4", "#9c9c9c", "#3a3a3a", "#585858", "#4e4e4e"].map(
+      (color, index) => {
+        const material = new THREE.MeshStandardMaterial({
           color,
           roughness: 1,
           metalness: 0,
           flatShading: true,
           side: THREE.DoubleSide,
-        }),
+        });
+        if (index > 0) drapeOverTerrain(material);
+        return material;
+      },
     );
     void this.loadManifest();
   }
