@@ -1,0 +1,400 @@
+import * as THREE from "three";
+import type { TerrainPyramid as Manifest } from "../simulation/types";
+
+type Tile = {
+  key: string;
+  level: number;
+  x: number;
+  y: number;
+  bounds: THREE.Box3;
+  view?: THREE.Group;
+  loading?: boolean;
+  retryAt: number;
+  lastUsed: number;
+};
+
+// A local quadtree keeps screen-space detail bounded. Parents remain visible
+// until every replacement child is ready, so a tile load never opens a hole.
+export class TerrainPyramid {
+  readonly group = new THREE.Group();
+  private tiles = new Map<string, Tile>();
+  private material: THREE.MeshStandardMaterial;
+  private lineMaterials: THREE.LineBasicMaterial[];
+  private abort = new AbortController();
+  private pending = 0;
+  private queued = new Set<string>();
+  private lastUpdate = -Infinity;
+  private contours = true;
+  private bathymetry = false;
+  private disposed = false;
+  private frustum = new THREE.Frustum();
+  private matrix = new THREE.Matrix4();
+
+  constructor(
+    private manifest: Manifest,
+    clip: <T extends THREE.Material>(material: T) => T,
+  ) {
+    this.material = clip(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.96,
+        metalness: 0,
+      }),
+    );
+    this.lineMaterials = [
+      clip(
+        new THREE.LineBasicMaterial({
+          color: "#e0e0e0",
+          transparent: true,
+          opacity: 0.85,
+        }),
+      ),
+      clip(
+        new THREE.LineBasicMaterial({
+          color: "#2a2a2a",
+          transparent: true,
+          opacity: 0.15,
+        }),
+      ),
+      clip(
+        new THREE.LineBasicMaterial({
+          color: "#626262",
+          transparent: true,
+          opacity: 0.2,
+        }),
+      ),
+    ];
+    this.request(this.tile(0, 0, 0));
+  }
+
+  private tile(level: number, x: number, y: number): Tile {
+    const key = `${level}/${x}-${y}`;
+    const cached = this.tiles.get(key);
+    if (cached) return cached;
+    const m = this.manifest,
+      count = 2 ** level;
+    const west = (x / count - 0.5) * m.widthMeters;
+    const south = (y / count - 0.5) * m.heightMeters;
+    const tile: Tile = {
+      key,
+      level,
+      x,
+      y,
+      retryAt: 0,
+      lastUsed: performance.now(),
+      bounds: new THREE.Box3(
+        new THREE.Vector3(west, m.minElevation, south),
+        new THREE.Vector3(
+          west + m.widthMeters / count,
+          m.maxElevation,
+          south + m.heightMeters / count,
+        ),
+      ),
+    };
+    this.tiles.set(key, tile);
+    return tile;
+  }
+
+  private request(tile: Tile) {
+    if (
+      tile.view ||
+      tile.loading ||
+      tile.retryAt > performance.now() ||
+      this.disposed
+    )
+      return;
+    this.queued.add(tile.key);
+    this.pump();
+  }
+  private pump() {
+    while (this.pending < 3 && this.queued.size && !this.disposed) {
+      const key = this.queued.values().next().value!;
+      this.queued.delete(key);
+      const tile = this.tiles.get(key);
+      if (!tile || tile.view || tile.loading) continue;
+      tile.loading = true;
+      this.pending++;
+      fetch(`${this.manifest.tileRoot}/${key}.f32`, {
+        signal: this.abort.signal,
+      })
+        .then(async (response) => {
+          if (!response.ok)
+            throw new Error(`Terrain tile ${key}: ${response.status}`);
+          const bytes = await response.arrayBuffer();
+          const side = this.manifest.segments + 1;
+          if (bytes.byteLength !== side * side * 4)
+            throw new Error(`Invalid terrain tile ${key}`);
+          if (this.disposed) return;
+          const values = new Float32Array(bytes);
+          if (values.some((v) => !Number.isFinite(v)))
+            throw new Error(`Non-finite terrain tile ${key}`);
+          tile.view = this.build(tile, values);
+          tile.view.visible = false;
+          this.group.add(tile.view);
+          this.lastUpdate = -Infinity;
+        })
+        .catch((error) => {
+          if (error.name !== "AbortError") {
+            tile.retryAt = performance.now() + 5000;
+            console.warn(
+              "Detailed terrain tile unavailable; retaining parent.",
+              error,
+            );
+          }
+        })
+        .finally(() => {
+          tile.loading = false;
+          this.pending--;
+          this.pump();
+        });
+    }
+  }
+
+  private build(tile: Tile, heights: Float32Array) {
+    const n = this.manifest.segments,
+      side = n + 1;
+    const width = tile.bounds.max.x - tile.bounds.min.x;
+    const depth = tile.bounds.max.z - tile.bounds.min.z;
+    const positions: number[] = [],
+      colors: number[] = [],
+      indices: number[] = [];
+    const low = new THREE.Color("#4d4d4d"),
+      rock = new THREE.Color("#838383"),
+      snow = new THREE.Color("#a6a6a6"),
+      deep = new THREE.Color("#242424"),
+      color = new THREE.Color();
+    for (let y = 0; y <= n; y++)
+      for (let x = 0; x <= n; x++) {
+        const i = y * side + x,
+          h = heights[i];
+        positions.push(
+          tile.bounds.min.x + (x / n) * width,
+          h,
+          tile.bounds.min.z + (y / n) * depth,
+        );
+        const dx =
+          (heights[y * side + Math.min(n, x + 1)] -
+            heights[y * side + Math.max(0, x - 1)]) /
+          ((width / n) * (x === 0 || x === n ? 1 : 2));
+        const dy =
+          (heights[Math.min(n, y + 1) * side + x] -
+            heights[Math.max(0, y - 1) * side + x]) /
+          ((depth / n) * (y === 0 || y === n ? 1 : 2));
+        if (h < 0)
+          color
+            .copy(deep)
+            .multiplyScalar(0.7 + Math.max(0, 1 + h / 450) * 0.35);
+        else {
+          color
+            .copy(low)
+            .lerp(rock, Math.min(1, h / 500 + Math.hypot(dx, dy) * 0.7));
+          if (h > 650) color.lerp(snow, Math.min(0.65, (h - 650) / 400));
+        }
+        colors.push(color.r, color.g, color.b);
+      }
+    const lines: number[][] = [[], [], []];
+    const levels = [0, 100, 200, 400, 600, 800, -100, -200, -300];
+    const triangle = (a: number, b: number, c: number) => {
+      if (heights[a] === 0 || heights[b] === 0 || heights[c] === 0) return;
+      indices.push(a, b, c);
+      for (const level of levels) {
+        const ids = [a, b, c],
+          crosses: number[] = [];
+        for (let edge = 0; edge < 3; edge++) {
+          const u = ids[edge],
+            v = ids[(edge + 1) % 3],
+            hu = heights[u],
+            hv = heights[v];
+          if (hu < level === hv < level) continue;
+          const t = (level - hu) / (hv - hu);
+          crosses.push(
+            positions[u * 3] + (positions[v * 3] - positions[u * 3]) * t,
+            level + 0.8,
+            positions[u * 3 + 2] +
+              (positions[v * 3 + 2] - positions[u * 3 + 2]) * t,
+          );
+        }
+        if (crosses.length === 6)
+          lines[level === 0 ? 0 : level > 0 ? 1 : 2].push(...crosses);
+      }
+    };
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const a = y * side + x,
+          b = a + side,
+          c = a + 1,
+          d = b + 1;
+        triangle(a, b, c);
+        triangle(c, b, d);
+      }
+    // Downward edge skirts conceal cracks between neighboring LODs. They never
+    // replace top-surface elevations or bridge missing survey cells.
+    const edges = [
+      Array.from({ length: side }, (_, i) => i),
+      Array.from({ length: side }, (_, i) => i * side + n),
+      Array.from({ length: side }, (_, i) => n * side + n - i),
+      Array.from({ length: side }, (_, i) => (n - i) * side),
+    ];
+    const skirtDepth = Math.max(15, width / n);
+    for (const edge of edges)
+      for (let i = 0; i < n; i++) {
+        const a = edge[i],
+          b = edge[i + 1];
+        if (heights[a] === 0 || heights[b] === 0) continue;
+        const c = positions.length / 3;
+        // Separate wall vertices keep vertical faces out of the top-surface
+        // normal average; sharing them creates an artificial dark tile grid.
+        for (const [j, drop] of [
+          [a, 0],
+          [b, 0],
+          [a, skirtDepth],
+          [b, skirtDepth],
+        ]) {
+          positions.push(
+            positions[j * 3],
+            positions[j * 3 + 1] - drop,
+            positions[j * 3 + 2],
+          );
+          colors.push(colors[j * 3], colors[j * 3 + 1], colors[j * 3 + 2]);
+        }
+        indices.push(c, c + 1, c + 2, c + 1, c + 3, c + 2);
+      }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(positions, 3),
+    );
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(geometry, this.material));
+    lines.forEach((points, index) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+      const line = new THREE.LineSegments(g, this.lineMaterials[index]);
+      line.userData.contour = index;
+      line.visible =
+        index === 0 || (this.contours && (index === 1 || this.bathymetry));
+      group.add(line);
+    });
+    return group;
+  }
+
+  setOptions(contours: boolean, bathymetry: boolean) {
+    this.contours = contours;
+    this.bathymetry = bathymetry;
+    for (const tile of this.tiles.values())
+      for (const child of tile.view?.children ?? []) {
+        const index = child.userData.contour;
+        if (index !== undefined)
+          child.visible =
+            index === 0 || (contours && (index === 1 || bathymetry));
+      }
+  }
+
+  update(camera: THREE.PerspectiveCamera, viewportHeight: number, now: number) {
+    if (now - this.lastUpdate < 180 || this.disposed) return;
+    this.lastUpdate = now;
+    const root = this.tile(0, 0, 0);
+    if (!root.view) {
+      this.request(root);
+      return;
+    }
+    this.matrix.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
+    this.frustum.setFromProjectionMatrix(this.matrix);
+    const focal =
+      viewportHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    const selected: Tile[] = [root];
+    const waiting = new Set<string>();
+    const radius =
+      Math.min(this.manifest.widthMeters, this.manifest.heightMeters) / 2;
+    while (selected.length < 157) {
+      let best: Tile | undefined,
+        bestError = 3;
+      for (const node of selected) {
+        if (
+          node.level >= this.manifest.maxLevel ||
+          waiting.has(node.key) ||
+          !this.frustum.intersectsBox(node.bounds)
+        )
+          continue;
+        const distance = Math.max(
+          50,
+          node.bounds.distanceToPoint(camera.position),
+        );
+        const error =
+          (((node.bounds.max.x - node.bounds.min.x) / this.manifest.segments) *
+            focal) /
+          distance;
+        if (error > bestError) {
+          best = node;
+          bestError = error;
+        }
+      }
+      if (!best) break;
+      const children: Tile[] = [];
+      for (let y = 0; y < 2; y++)
+        for (let x = 0; x < 2; x++) {
+          const child = this.tile(
+            best.level + 1,
+            best.x * 2 + x,
+            best.y * 2 + y,
+          );
+          const nearX = THREE.MathUtils.clamp(
+            0,
+            child.bounds.min.x,
+            child.bounds.max.x,
+          );
+          const nearZ = THREE.MathUtils.clamp(
+            0,
+            child.bounds.min.z,
+            child.bounds.max.z,
+          );
+          if (Math.hypot(nearX, nearZ) > radius) continue;
+          children.push(child);
+          child.lastUsed = now;
+          this.request(child);
+        }
+      if (children.some((c) => !c.view)) {
+        waiting.add(best.key);
+        continue;
+      }
+      selected.splice(selected.indexOf(best), 1, ...children);
+    }
+    for (const tile of this.tiles.values())
+      if (tile.view) tile.view.visible = false;
+    for (const tile of selected) {
+      tile.view!.visible = true;
+      tile.lastUsed = now;
+    }
+    const evictable = [...this.tiles.values()]
+      .filter((t) => t.view && !t.view.visible && t.level > 0 && !t.loading)
+      .sort((a, b) => a.lastUsed - b.lastUsed);
+    const loaded = [...this.tiles.values()].filter((t) => t.view).length;
+    for (const tile of evictable.slice(0, Math.max(0, loaded - 240))) {
+      this.disposeView(tile);
+      tile.view = undefined;
+    }
+  }
+
+  private disposeView(tile: Tile) {
+    tile.view?.traverse((object) => {
+      (object as THREE.Mesh).geometry?.dispose();
+    });
+    tile.view?.removeFromParent();
+  }
+  dispose() {
+    this.disposed = true;
+    this.abort.abort();
+    this.queued.clear();
+    for (const tile of this.tiles.values()) this.disposeView(tile);
+    this.tiles.clear();
+    this.material.dispose();
+    this.lineMaterials.forEach((m) => m.dispose());
+    this.group.removeFromParent();
+  }
+}
