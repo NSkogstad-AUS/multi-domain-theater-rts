@@ -10,6 +10,7 @@ import type {
   Asset,
   Domain,
   Position,
+  ReferencePlace,
   TerrainData,
   ViewOptions,
   World,
@@ -74,6 +75,7 @@ export class TheaterRenderer {
   private visuals = new Map<string, Visual>();
   private overlay: HTMLDivElement;
   private placeLabels: HTMLButtonElement[] = [];
+  private catalogueLabels?: ReferenceLabels;
   // Mapped facility boundaries (OSM) shown in place of a hovered/selected site label.
   // Per site: polygons, each an outer ring followed by its holes.
   private siteOutlines = new Map<string, [number, number][][][]>();
@@ -182,6 +184,9 @@ export class TheaterRenderer {
     this.overlay = document.createElement("div");
     this.overlay.className = "scene-labels";
     this.host.appendChild(this.overlay);
+    this.catalogueLabels = new ReferenceLabels((index) =>
+      this.makePlaceLabel(this.world!.scenario.labels![index], index),
+    );
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.1;
@@ -1161,12 +1166,14 @@ export class TheaterRenderer {
       v.label.classList.toggle("selected", a.id === this.selected);
       v.label.classList.toggle("symbol-only", !this.options.labels);
     }
+    const occupied: { x: number; y: number; width: number; height: number }[] =
+      [];
     for (let i = 0; i < this.placeLabels.length; i++) {
       const p = this.world!.scenario.labels![i];
       const screen = this.project(this.toScene(p.position));
       const el = this.placeLabels[i];
       el.style.display =
-        this.options.labels &&
+        this.placeVisible(p) &&
         screen.visible &&
         (!!p.kind ||
           this.camera.position.distanceTo(this.controls.target) > 1000)
@@ -1177,7 +1184,25 @@ export class TheaterRenderer {
         "symbol-only",
         this.camera.position.distanceTo(this.controls.target) > 160000,
       );
+      if (el.style.display !== "none")
+        occupied.push({
+          x: screen.x,
+          y: screen.y,
+          width: Math.min(200, 24 + p.name.length * 7.5),
+          height: 26,
+        });
     }
+    this.catalogueLabels?.update(
+      this.camera,
+      (p) => this.project(p),
+      this.host.clientWidth,
+      this.host.clientHeight,
+      now,
+      (p) => this.placeVisible(p),
+      this.hoveredPlace,
+      this.selectedPlace,
+      occupied,
+    );
     this.updateSelection();
     const moving = navigating || zooming || orbiting || !!this.tween;
     this.detailedTerrain?.update(
