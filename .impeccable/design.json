@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T23:29:07.946279+00:00",
+  "title": "Design System: Theater",
+  "extensions": {
+    "colorMeta": {
+      "void": {
+        "role": "neutral",
+        "displayName": "Black void",
+        "tonalRamp": [
+          "#000000",
+          "#111111",
+          "#222222",
+          "#444444",
+          "#666666",
+          "#999999",
+          "#cccccc",
+          "#eeeeee"
+        ]
+      },
+      "friendly": {
+        "role": "primary",
+        "displayName": "Friendly track green"
+      },
+      "opposing": {
+        "role": "secondary",
+        "displayName": "Opposing track orange"
+      }
+    },
+    "motion": [
+      {
+        "name": "camera-focus",
+        "value": "1050ms exponential ease-out",
+        "purpose": "Interruptible focus and overview transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "950px"
+      },
+      {
+        "name": "narrow",
+        "value": "620px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Transport button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Compact operational action.",
+      "html": "<button class=\"ds-button\">Pause</button>",
+      "css": ".ds-button{font:10px \"IBM Plex Mono\",monospace;color:#b9b9b9;background:#252525;border:1px solid #3e3e3e;border-radius:1px;padding:4px 7px}.ds-button:hover{background:#333;color:#ddd}.ds-button:focus-visible{outline:2px solid #2cbb69;outline-offset:2px}"
+    },
+    {
+      "name": "Coordinate input",
+      "kind": "input",
+      "description": "Editable measurements and orders.",
+      "html": "<label class=\"ds-label\">Cruise speed (m/s)<input class=\"ds-input\" value=\"35.0\"></label>",
+      "css": ".ds-label{font:9px \"IBM Plex Mono\",monospace;color:#858585;display:grid;gap:7px}.ds-input{font:10px \"IBM Plex Mono\",monospace;color:#c0c0c0;background:#202020;border:1px solid #414141;border-radius:1px;padding:6px 7px}.ds-input:focus-visible{outline:2px solid #2cbb69;outline-offset:2px}"
+    },
+    {
+      "name": "Inspector measurements",
+      "kind": "custom",
+      "description": "Dense label and value pairs.",
+      "html": "<dl class=\"ds-data\"><div><dt>Altitude (sea zero)</dt><dd>1800 m</dd></div><div><dt>Heading</dt><dd>015\u00b0</dd></div></dl>",
+      "css": ".ds-data{font:9px \"IBM Plex Mono\",monospace;background:#191919;color:#b2b2b2;padding:12px}.ds-data>div{display:flex;justify-content:space-between;gap:15px;margin:9px 0}.ds-data dt{color:#858585}.ds-data dd{margin:0}"
+    },
+    {
+      "name": "Asset track",
+      "kind": "chip",
+      "description": "Affiliation-colored tactical annotation.",
+      "html": "<button class=\"ds-track\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\"><path d=\"m2 14 10-11 10 11M6 14v6h12v-6\"/></svg> KESTREL 01<br><span>1800 m \u00b7 105 kn</span></button>",
+      "css": ".ds-track{background:transparent;border:0;text-align:left;color:#2cbb69;font:9px \"IBM Plex Mono\",monospace;padding:4px}.ds-track span{font-size:7px}.ds-track:hover{background:#202020}.ds-track:focus-visible{outline:1px solid #2cbb69;outline-offset:2px}"
+    },
+    {
+      "name": "Inspector section",
+      "kind": "custom",
+      "description": "Flat sections separated with a single gray rule.",
+      "html": "<section class=\"ds-section\"><h3>Position & motion</h3><p>Measurements use physical metres and seconds.</p></section>",
+      "css": ".ds-section{background:#191919;color:#b9b9b9;border-top:1px solid #353535;padding:11px 10px;font:9px \"IBM Plex Mono\",monospace}.ds-section h3{font:9px \"IBM Plex Mono\",monospace;color:#c0c0c0;margin:0 0 12px}.ds-section p{color:#858585;font-size:8px;line-height:1.7;margin:0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The user's tactical reference",
+    "overview": "The supplied reference is the visual authority. The work surface is a black void around an oblique, charcoal grid with grayscale coastal relief. Thin colored symbols and altitude stems carry affiliation and asset identity. Dense monospaced controls frame the map without competing with it.",
+    "keyCharacteristics": [
+      "Achromatic terrain, ocean and interface chrome.",
+      "Bright shorelines, restrained contours and a fine distance grid.",
+      "Green, orange and blue reserved for unit affiliation.",
+      "Compact controls, narrow inspector and optional roster."
+    ],
+    "rules": [
+      {
+        "name": "The Achromatic Terrain Rule",
+        "body": "Do not reintroduce green vegetation, teal water or tinted terrain lighting. The user explicitly rejected those treatments.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep the terrain and shell grayscale.",
+      "Do preserve clear unit selection, focus, pause and scenario controls.",
+      "Do preserve sourced bathymetric detail and disclose its native resolution, datum and no-data gaps. Never fill gaps with invented seabed."
+    ],
+    "donts": [
+      "Don't add green or teal scenery, spacious metric-card layouts or ornamental effects.",
+      "Don't imply the displayed coverage circle represents actual detection."
+    ]
+  }
+}
