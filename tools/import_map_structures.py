@@ -300,18 +300,112 @@ def boundary_class(tags):
 def ring_area(r):return abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(r,r[1:]+r[:1])))/2
 
 
+def port_land(tags):
+    """Mapped port-facing parcels, never a radius-expanded port boundary."""
+    if tags.get('natural')=='water' or tags.get('water'):return False
+    if tags.get('man_made') in ('pier','quay','breakwater'):return True
+    if tags.get('landuse') in ('port','harbour') or tags.get('industrial')=='port':return True
+    if tags.get('landuse')!='industrial':return False
+    name=' '.join(tags.get(k,'') for k in ('name','name:en')).lower()
+    # An unnamed mapped waterfront yard is usable; a named unrelated factory,
+    # industrial park, power plant, etc. must not silently become port estate.
+    return (not name.strip() and not tags.get('industrial') and not tags.get('power')) or any(
+        term in name for term in ('container','terminal','cargo','碼頭','貨櫃','港埠'))
+
+
+def port_footprint(primary, candidates):
+    """Union the basin with mapped adjoining port parcels; retain source IDs.
+
+    A 30 m adjacency tolerance bridges map seams / quay-side service roads.
+    Only original polygons are included, never the tolerance buffer itself.
+    No recursive proximity growth into surrounding industrial/city parcels.
+    """
+    from shapely import set_precision
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    def geometry(polygons):
+        return unary_union([Polygon(p[0],p[1:]).buffer(0) for p in polygons])
+    basin=geometry(primary['polygons'])
+    parts=[basin];sources=[{'osm':primary['osm'],'tags':primary['tags']}]
+    seen={primary['osm']}
+    for candidate in candidates:
+        if candidate['osm'] in seen or not port_land(candidate['tags']):continue
+        land=geometry(candidate['polygons'])
+        if land.is_empty or basin.distance(land)>30:continue
+        parts.append(land);seen.add(candidate['osm'])
+        sources.append({'osm':candidate['osm'],'tags':candidate['tags']})
+    # Snap topologically before serialization: independently rounding vertices
+    # can turn near-touching quay edges into self-intersecting rings.
+    merged=set_precision(unary_union(parts).simplify(1,preserve_topology=True),.1)
+    polygons=[merged] if merged.geom_type=='Polygon' else list(merged.geoms)
+    return {**primary,'scope':'mapped-port-footprint','sources':sources,
+            'polygons':[[[[round(x,1),round(y,1)] for x,y in ring.coords[:-1]]
+                         for ring in [p.exterior,*p.interiors]] for p in polygons if p.geom_type=='Polygon']}
+
+
+def published_port_footprint(primary, definition, coastlines):
+    """Published port estate on mapped land, plus the mapped inner basin.
+
+    Offshore administrative waters are deliberately kept out of the visual
+    facility footprint. No parcel-name/proximity heuristic defines this estate.
+    """
+    from pyproj import Transformer
+    from shapely import set_precision
+    from shapely.geometry import Polygon,LineString,box
+    from shapely.ops import polygonize,unary_union
+    project=Transformer.from_crs(definition['crs'],4326,always_xy=True)
+    def point(p):
+        lon,lat=project.transform(*p);return geographic_position(lat,lon)[:2]
+    region=Polygon([point(definition['points'][key]) for key in definition['ring']])
+    if not region.is_valid:raise ValueError('Invalid published port boundary')
+    west,south,east,north=region.bounds;frame=box(west-2000,south-2000,east+2000,north+2000)
+    segments=[];ids=[]
+    for ident,coords in coastlines:
+        line=LineString(coords)
+        if not frame.intersects(line):continue
+        clipped=line.intersection(frame)
+        if clipped.is_empty:continue
+        ids.append(ident)
+        # Retain OSM coastline direction: land is on the left.
+        for a,b in zip(coords,coords[1:]):
+            segment=LineString([a,b])
+            if frame.intersects(segment):segments.append(segment)
+    if not segments:raise ValueError('No mapped coast for published port boundary')
+    land=[]
+    for polygon in polygonize(unary_union([frame.boundary,*[s.intersection(frame) for s in segments]])):
+        sample=polygon.representative_point()
+        nearest=min(segments,key=lambda s:s.distance(sample))
+        a,b=nearest.coords
+        if (b[0]-a[0])*(sample.y-a[1])-(b[1]-a[1])*(sample.x-a[0])>0:land.append(polygon)
+    basin=unary_union([Polygon(p[0],p[1:]).buffer(0) for p in primary['polygons']])
+    footprint=set_precision(unary_union([unary_union(land).intersection(region),basin]).simplify(1,preserve_topology=True),.1)
+    parts=[footprint] if footprint.geom_type=='Polygon' else list(footprint.geoms)
+    return {**primary,'scope':'published-port-land-and-mapped-basin',
+            'boundarySource':{k:definition[k] for k in ('sourceUrl','sourceName','boundaryNote','crs')},
+            'sources':[{'osm':primary['osm'],'tags':primary['tags']},*({'osm':ident,'tags':{'natural':'coastline'}} for ident in sorted(set(ids)))],
+            'polygons':[[[[round(x,1),round(y,1)] for x,y in r.coords[:-1]] for r in [p.exterior,*p.interiors]] for p in parts if p.geom_type=='Polygon']}
+
+
 def site_boundaries(pbfs,places):
     """Pick, per site, the mapped boundary containing (or nearest to) its point."""
     import osmium
     sites=[p for p in places if p['kind'] in SITE_CLASSES]
     found={p['name']:[] for p in sites}
+    port_parcels=[]
+    definitions={p['name']:p for p in json.loads((ROOT/'content/references/port-boundaries.json').read_text())['ports']}
+    coastlines=[]
     for pbf in pbfs:
         fp=(osmium.FileProcessor(str(pbf)).with_locations().with_areas()
-            .with_filter(osmium.filter.KeyFilter('aeroway','military','landuse','industrial','harbour','seamark:type')))
+            .with_filter(osmium.filter.KeyFilter('aeroway','military','landuse','industrial','harbour','seamark:type','man_made','natural')))
         for obj in fp:
+            if obj.is_way() and obj.tags.get('natural')=='coastline':
+                coords=[geographic_position(n.lat,n.lon)[:2] for n in obj.nodes if n.location.valid()]
+                if len(coords)>1:coastlines.append((f'way/{obj.id}',coords))
+                continue
             if not obj.is_area():continue
             cls=boundary_class(obj.tags)
-            if not cls:continue
+            land=port_land(obj.tags)
+            if not cls and not land:continue
             def ring(nodes):return [geographic_position(n.lat,n.lon)[:2] for n in nodes if n.location.valid()]
             # Each polygon: outer ring then its holes (basins, excluded parcels).
             polygons=[[ring(outer)]+[ring(i) for i in obj.inner_rings(outer)] for outer in obj.outer_rings()]
@@ -319,6 +413,10 @@ def site_boundaries(pbfs,places):
             rings=[poly[0] for poly in polygons]
             if not rings:continue
             xs=[x for r in rings for x,_ in r];ys=[y for r in rings for _,y in r]
+            ident=f'{"way" if obj.from_way() else "relation"}/{obj.orig_id()}'
+            tags={k:v for k,v in dict(obj.tags).items() if k in ('name','name:en','aeroway','military','landuse','industrial','harbour','iata','icao','natural','water','man_made','power')}
+            if land and any(p['kind']=='port' and min(xs)-20000<=p['position'][0]<=max(xs)+20000 and min(ys)-20000<=p['position'][1]<=max(ys)+20000 for p in sites):
+                port_parcels.append({'osm':ident,'tags':tags,'polygons':polygons})
             area=sum(ring_area(p[0])-sum(ring_area(h) for h in p[1:]) for p in polygons)
             for place in sites:
                 x,y=place['position'][:2]
@@ -328,13 +426,17 @@ def site_boundaries(pbfs,places):
                 inside=any(contains(p[0],(x,y)) and not any(contains(h,(x,y)) for h in p[1:]) for p in polygons)
                 distance=0 if inside else min(math.dist(p,(x,y)) for r in rings for p in r)
                 if distance>reach:continue
-                kind='relation' if not obj.from_way() else 'way'
-                found[place['name']].append((not inside,distance,-area,f'{kind}/{obj.orig_id()}',dict(obj.tags),polygons))
+                found[place['name']].append((not inside,distance,-area,ident,tags,polygons))
     result=[]
     for place in sites:
         if not found[place['name']]:continue
         # Prefer a boundary containing the point; then the largest (the whole facility).
         _,_,_,ident,tags,polygons=min(found[place['name']],key=lambda c:c[:3])
+        if place['kind']=='port':
+            primary={'name':place['name'],'kind':'port','osm':ident,'tags':tags,'polygons':polygons}
+            if place['name'] in definitions:result.append(published_port_footprint(primary,definitions[place['name']],coastlines))
+            else:result.append(port_footprint(primary,port_parcels))
+            continue
         def compact(r):return [[round(x,1),round(y,1)] for x,y in simplify(r+[r[0]],5)[:-1]]
         polygons=[[compact(r) for r in poly] for poly in polygons]
         polygons=[[r for r in poly if len(r)>=3] for poly in polygons if len(poly[0])>=3]
@@ -347,7 +449,7 @@ def site_boundaries(pbfs,places):
 def write_sites(pbfs,places):
     sites=site_boundaries(pbfs,places)
     (OUT/'sites.json').write_text(json.dumps({'version':1,'attribution':'© OpenStreetMap contributors','license':'ODbL-1.0',
-        'note':'Mapped OSM facility boundaries; they do not establish current use, readiness or deployments.','sites':sites},separators=(',',':')))
+        'note':'Reference facility footprints. Published port-region land boundaries are clipped to mapped coastline where available, plus mapped inner basins. Other facilities use OSM mapped footprints; unmapped parcels may be absent. Source dates and scope are retained per facility.','sites':sites},separators=(',',':')))
     missing=[p['name'] for p in places if p['kind'] in SITE_CLASSES and p['name'] not in {s['name'] for s in sites}]
     print(f'Site boundaries: {len(sites)} mapped; none found for: {", ".join(missing) or "-"}',flush=True)
 
