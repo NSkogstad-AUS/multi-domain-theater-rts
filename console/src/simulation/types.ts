@@ -53,6 +53,7 @@ export type Scenario = {
   terrain: string;
   startTimeUTC: string;
   view?: { bathymetry?: boolean; contours?: boolean };
+  harbour?: HarbourSpec;
   camera?: { position: Position; target: Position };
   assets: AssetSpec[];
   labels?: ReferencePlace[];
@@ -118,6 +119,7 @@ export type World = {
   running: boolean;
   rate: number;
   scenario: Scenario;
+  harbour?: HarbourState;
   assets: Asset[];
   definitions: Record<string, AssetDefinition>;
   catalog: ScenarioSummary[];

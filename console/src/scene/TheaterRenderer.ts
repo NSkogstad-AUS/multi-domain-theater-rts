@@ -85,6 +85,19 @@ export class TheaterRenderer {
   private terrainMesh!: THREE.Mesh;
   private detailedTerrain?: TerrainPyramid;
   private mapStructures?: MapStructures;
+  private harbourLayer?: HarbourLayer;
+  private seabedContours?: SeabedContours;
+  private emptyHarbourMask = new THREE.DataTexture(
+    new Uint8Array(1),
+    1,
+    1,
+    THREE.RedFormat,
+  );
+  private harbourUniforms = {
+    enabled: { value: 0 },
+    texture: { value: this.emptyHarbourMask },
+    bounds: { value: new THREE.Vector4() },
+  };
   private water!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private grid = new THREE.Group();
   private contours = new THREE.Group();
@@ -137,38 +150,34 @@ export class TheaterRenderer {
     const radius = this.theaterRadius;
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uTheaterRadius = { value: radius };
+      shader.uniforms.uHarbourEnabled = this.harbourUniforms.enabled;
+      shader.uniforms.uHarbourWater = this.harbourUniforms.texture;
+      shader.uniforms.uHarbourBounds = this.harbourUniforms.bounds;
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec2 vTheaterPosition;",
+          "#include <common>\nvarying vec2 vTheaterPosition;\nvarying float vTheaterHeight;",
         )
         .replace(
           "#include <begin_vertex>",
-          "#include <begin_vertex>\nvTheaterPosition = position.xz;",
+          "#include <begin_vertex>\nvTheaterPosition = position.xz;\nvTheaterHeight = position.y;",
         );
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec2 vTheaterPosition;\nuniform float uTheaterRadius;",
+          "#include <common>\nvarying vec2 vTheaterPosition;\nvarying float vTheaterHeight;\nuniform float uTheaterRadius;\nuniform float uHarbourEnabled;\nuniform sampler2D uHarbourWater;\nuniform vec4 uHarbourBounds;",
         )
         .replace(
           "#include <clipping_planes_fragment>",
-          "#include <clipping_planes_fragment>\nif (dot(vTheaterPosition, vTheaterPosition) > uTheaterRadius * uTheaterRadius) discard;",
+          "#include <clipping_planes_fragment>\nif (dot(vTheaterPosition, vTheaterPosition) > uTheaterRadius * uTheaterRadius) discard;\nif (uHarbourEnabled > 0.5 && vTheaterHeight > 0.0) { vec2 uv = (vTheaterPosition - uHarbourBounds.xy) / uHarbourBounds.zw; if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) && texture2D(uHarbourWater, uv).r > 0.5) discard; }",
         );
     };
-    material.customProgramCacheKey = () => "theater-circular-clip-v1";
+    material.customProgramCacheKey = () => "theater-circular-harbour-clip-v2";
     return material;
   }
-  private options: ViewOptions = {
-    labels: true,
-    grid: true,
-    contours: true,
-    routes: false,
-    bathymetry: false,
-    coverage: false,
-    structures: true,
-    domains: { air: true, surface: true, subsurface: true, ground: true },
-  };
+  private options: ViewOptions = DEFAULT_VIEW;
+  private threats = new THREE.Group();
+  private threatPlaces?: ReferencePlace[];
 
   constructor(
     private host: HTMLElement,
@@ -181,6 +190,7 @@ export class TheaterRenderer {
     private onPlaceSelect: (index: number) => void = () => {},
     private onPlaceActivate: (index: number) => void = () => {},
   ) {
+    this.emptyHarbourMask.needsUpdate = true;
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "low-power",
@@ -533,6 +543,9 @@ export class TheaterRenderer {
         uHasNoData: { value: m.zeroIsNoData ? 1 : 0 },
         uHeight: { value: texture },
         uSize: { value: new THREE.Vector2(m.widthMeters, m.heightMeters) },
+        uHarbourEnabled: this.harbourUniforms.enabled,
+        uHarbourWater: this.harbourUniforms.texture,
+        uHarbourBounds: this.harbourUniforms.bounds,
       },
       vertexShader:
         "varying vec3 vWorld; void main(){ vec4 world=modelMatrix*vec4(position,1.0); vWorld=world.xyz; gl_Position=projectionMatrix*viewMatrix*world; }",
@@ -541,12 +554,24 @@ export class TheaterRenderer {
         uniform float uHasNoData;
         uniform sampler2D uHeight;
         uniform vec2 uSize;
+        uniform float uHarbourEnabled;
+        uniform sampler2D uHarbourWater;
+        uniform vec4 uHarbourBounds;
         varying vec3 vWorld;
         void main() {
           vec2 uv=vec2(vWorld.x/uSize.x+.5,vWorld.z/uSize.y+.5);
           float inside=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
           float elevation=texture2D(uHeight,uv).r;
           float missing=uHasNoData*inside*(1.-step(.00001,abs(elevation)));
+          float harbour=0.;
+          if (uHarbourEnabled>.5) {
+            vec2 portUV=(vWorld.xz-uHarbourBounds.xy)/uHarbourBounds.zw;
+            if (all(greaterThanEqual(portUV,vec2(0.))) && all(lessThanEqual(portUV,vec2(1.))))
+              harbour=step(.5,texture2D(uHarbourWater,portUV).r);
+          }
+          // Mapped water corrects the coarse shoreline, but supplies no depth.
+          // One continuous ocean surface avoids a differently shaded crop patch.
+          missing=max(missing,harbour);
           float depth=mix(400.,-elevation,inside);
           float shade=.12+exp(-max(depth,0.)/40.)*.014;
           // Unknown depth gets an opaque cartographic water surface. It is not
@@ -556,7 +581,8 @@ export class TheaterRenderer {
           float edge=max(fwidth(band),.002);
           float hatch=1.-smoothstep(edge,edge*2.,abs(fract(band)-.5));
           shade=mix(shade,.18+hatch*.025,missing*cutaway);
-          float opacity=mix(uOpacity,.98,missing*cutaway);
+          float opacity=mix(uOpacity,1.,harbour);
+          opacity=mix(opacity,.98,missing*cutaway);
           gl_FragColor=vec4(vec3(shade),opacity);
         }`,
     });
@@ -627,6 +653,17 @@ export class TheaterRenderer {
       this.updateFollow(false);
       this.tween = null;
       this.makeAnnotations();
+      this.harbourLayer?.dispose();
+      this.harbourLayer = undefined;
+      this.harbourUniforms.enabled.value = 0;
+      this.harbourUniforms.texture.value = this.emptyHarbourMask;
+      if (world.scenario.harbour) {
+        this.harbourLayer = new HarbourLayer(world.scenario.harbour);
+        this.scene.add(this.harbourLayer.group);
+        this.harbourUniforms.enabled.value = 1;
+        this.harbourUniforms.texture.value = this.harbourLayer.texture;
+        this.harbourUniforms.bounds.value.copy(this.harbourLayer.maskBounds);
+      }
       if (this.lastScenario !== world.scenario.id) {
         this.lastScenario = world.scenario.id;
         this.overview(false);
@@ -950,7 +987,9 @@ export class TheaterRenderer {
     this.clearCameraMotion();
     const p = this.toScene(a.position);
     const range = Math.max(
-      this.terrain.metadata.sampleSpacingMeters * 12,
+      this.world?.scenario.harbour
+        ? 100
+        : this.terrain.metadata.sampleSpacingMeters * 12,
       { air: 3000, surface: 2000, subsurface: 1500, ground: 1000 }[a.domain],
     );
     this.updateFollow(true);
@@ -972,8 +1011,10 @@ export class TheaterRenderer {
     this.placeAnchor = point.clone();
     this.updateFollow(true);
     const range = Math.max(
-      5000,
-      this.terrain.metadata.sampleSpacingMeters * 20,
+      this.world?.scenario.harbour ? 700 : 5000,
+      this.world?.scenario.harbour
+        ? 1500
+        : this.terrain.metadata.sampleSpacingMeters * 20,
     );
     this.tween = {
       start: performance.now(),
@@ -1006,7 +1047,9 @@ export class TheaterRenderer {
     return this.follow;
   }
   centerTheater() {
-    this.overview(true, true);
+    // A local harbour exercise resets to its port, while regional exercises
+    // retain the established terrain-origin overview.
+    this.overview(true, !this.world?.scenario.harbour);
   }
   overview(animate = true, centered = false) {
     this.clearCameraMotion();
@@ -1287,6 +1330,10 @@ export class TheaterRenderer {
     this.zoomMotion.dispose();
     this.detailedTerrain?.dispose();
     this.mapStructures?.dispose();
+    this.harbourLayer?.dispose();
+    this.seabedContours?.dispose();
+    this.catalogueLabels?.dispose();
+    this.emptyHarbourMask.dispose();
     for (const v of this.visuals.values()) this.removeVisual(v);
     this.visuals.clear();
     const texture = this.water.material.uniforms.uHeight.value as THREE.Texture;

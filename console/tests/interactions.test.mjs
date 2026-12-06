@@ -47,6 +47,44 @@ const { outputFiles } = await build({
 const { TheaterRenderer } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
+test("the continuous ocean uses live harbour mask uniforms across scenario changes", () => {
+  const instance = Object.create(TheaterRenderer.prototype);
+  const mask = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
+  instance.harbourUniforms = {
+    enabled: { value: 0 },
+    texture: { value: mask },
+    bounds: { value: new THREE.Vector4() },
+  };
+  instance.scene = new THREE.Scene();
+  instance.terrain = {
+    elevations: new Float32Array([0, 0, 0, 0]),
+    metadata: { width: 2, height: 2, widthMeters: 100, heightMeters: 100 },
+  };
+  instance.buildWater();
+  try {
+    const uniforms = instance.water.material.uniforms;
+    for (const [name, field] of [
+      ["uHarbourEnabled", "enabled"],
+      ["uHarbourWater", "texture"],
+      ["uHarbourBounds", "bounds"],
+    ])
+      assert.equal(uniforms[name], instance.harbourUniforms[field]);
+    instance.harbourUniforms.enabled.value = 1;
+    assert.equal(uniforms.uHarbourEnabled.value, 1);
+    instance.harbourUniforms.enabled.value = 0;
+    assert.equal(uniforms.uHarbourEnabled.value, 0);
+    assert.equal(
+      instance.scene.children.length,
+      1,
+      "one water surface across the entire theater",
+    );
+  } finally {
+    instance.water.geometry.dispose();
+    instance.water.material.uniforms.uHeight.value.dispose();
+    instance.water.material.dispose();
+    mask.dispose();
+  }
+});
 const zoomSource = await readFile(
   new URL("../src/scene/CameraZoom.ts", import.meta.url),
   "utf8",
