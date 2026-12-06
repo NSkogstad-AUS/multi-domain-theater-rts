@@ -158,9 +158,9 @@ export class TerrainPyramid {
     const positions: number[] = [],
       colors: number[] = [],
       indices: number[] = [];
-    const low = new THREE.Color("#4d4d4d"),
-      rock = new THREE.Color("#838383"),
-      snow = new THREE.Color("#a6a6a6"),
+    const low = new THREE.Color("#474747"),
+      rock = new THREE.Color("#727272"),
+      ridge = new THREE.Color("#8a8a8a"),
       deep = new THREE.Color("#242424"),
       color = new THREE.Color();
     for (let y = 0; y <= n; y++)
@@ -188,7 +188,7 @@ export class TerrainPyramid {
           color
             .copy(low)
             .lerp(rock, Math.min(1, h / 500 + Math.hypot(dx, dy) * 0.7));
-          if (h > 650) color.lerp(snow, Math.min(0.65, (h - 650) / 400));
+          if (h > 650) color.lerp(ridge, Math.min(0.2, (h - 650) / 1200));
         }
         colors.push(color.r, color.g, color.b);
       }

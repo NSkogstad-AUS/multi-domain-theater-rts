@@ -60,6 +60,8 @@ The scene remains neutral. Land shading comes from elevation, slope and neutral 
 
 Terrain, seabed and asset altitudes use true 1:1 vertical scale. One scene unit equals one metre in every direction. Preserve source heights and slopes; do not exaggerate mountains for visual drama.
 
+In the seabed cutaway, unknown survey coverage appears as restrained hatched water at sea level, labelled in the legend. Keep the physical seabed missing and routes blocked. Do not expose black voids as a shoreline treatment or invent depths to hide gaps. Land shading stays neutral gray, with restrained ridge highlights rather than inferred snow cover.
+
 **The Achromatic Terrain Rule.** Do not reintroduce green vegetation, teal water or tinted terrain lighting. The user explicitly rejected those treatments.
 
 ## Typography

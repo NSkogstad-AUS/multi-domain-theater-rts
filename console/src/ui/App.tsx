@@ -515,7 +515,7 @@ export function App() {
               <button
                 className={options.bathymetry ? "active" : ""}
                 onClick={() => toggle("bathymetry")}
-                title="Show the seabed through the water"
+                title="Show the seabed through the water. Hatched water marks unknown depths."
               >
                 <DomainIcon domain="subsurface" size={14} />
                 <span>Subsurface</span>
@@ -585,14 +585,14 @@ export function App() {
               <button
                 title="Zoom in"
                 aria-label="Zoom in"
-                onClick={() => renderer.current?.zoom(0.75)}
+                onClick={() => renderer.current?.zoom("in")}
               >
                 <Plus size={16} />
               </button>
               <button
                 title="Zoom out"
                 aria-label="Zoom out"
-                onClick={() => renderer.current?.zoom(1.35)}
+                onClick={() => renderer.current?.zoom("out")}
               >
                 <Minus size={16} />
               </button>
@@ -676,6 +676,12 @@ export function App() {
                 <i className="team-dot neutral" />
                 Neutral
               </span>
+              {options.bathymetry && (
+                <span title="No seabed coverage. Waterborne routes remain blocked.">
+                  <i className="depth-unknown-swatch" />
+                  Depth unknown
+                </span>
+              )}
             </div>
             <div
               className="terrain-credit"
@@ -693,7 +699,7 @@ export function App() {
                 m land · {world?.terrain.bathymetryResolutionMeters ?? "—"} m
                 seabed
                 {options.bathymetry && (
-                  <span> · gaps = no data · true scale {RELIEF}:1</span>
+                  <span> · hatched water = depth unknown</span>
                 )}
               </span>
             </div>
@@ -903,12 +909,34 @@ export function App() {
           </div>
           <dl>
             <div>
-              <dt>Orbit / pan</dt>
-              <dd>Drag / right-drag</dd>
+              <dt>Orbit</dt>
+              <dd>Left-drag</dd>
+            </div>
+            <div>
+              <dt>Pan</dt>
+              <dd>Middle- or right-drag</dd>
+            </div>
+            <div>
+              <dt>Move across map</dt>
+              <dd>
+                <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>
+              </dd>
+            </div>
+            <div>
+              <dt>Move down / up</dt>
+              <dd>
+                <kbd>Q</kbd> / <kbd>E</kbd>
+              </dd>
+            </div>
+            <div>
+              <dt>Move faster</dt>
+              <dd>
+                Hold <kbd>Shift</kbd>
+              </dd>
             </div>
             <div>
               <dt>Zoom</dt>
-              <dd>Scroll or pinch</dd>
+              <dd>Scroll or pinch toward cursor</dd>
             </div>
             <div>
               <dt>Select / inspect</dt>

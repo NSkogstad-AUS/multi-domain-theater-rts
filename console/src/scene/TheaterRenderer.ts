@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TerrainPyramid } from "./TerrainPyramid";
+import { CameraNavigation, configureMapMouse } from "./CameraNavigation";
+import { CameraZoom } from "./CameraZoom";
 import { sampleTerrain, TEAM_COLORS } from "../simulation/types";
 import type {
   Asset,
@@ -56,6 +58,9 @@ export class TheaterRenderer {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(43, 1, 1, 180000);
   private controls: OrbitControls;
+  private navigation: CameraNavigation;
+  private zoomMotion: CameraZoom;
+  private navigationDelta = new THREE.Vector3();
   private terrainMesh!: THREE.Mesh;
   private detailedTerrain?: TerrainPyramid;
   private water!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
@@ -150,7 +155,7 @@ export class TheaterRenderer {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.setAttribute(
       "aria-label",
-      "Interactive 3D terrain. Select assets using markers or the order of battle.",
+      "Interactive 3D terrain. WASD to move, Q and E down and up, Shift to move faster. Left-drag to orbit, middle- or right-drag to pan, scroll to zoom. Select assets using markers or the order of battle.",
     );
     this.host.appendChild(this.renderer.domElement);
     this.overlay = document.createElement("div");
@@ -162,15 +167,17 @@ export class TheaterRenderer {
     this.controls.minDistance = 12;
     this.controls.maxDistance = 85000;
     this.controls.maxPolarAngle = Math.PI * 0.56;
-    this.controls.screenSpacePanning = true;
-    this.controls.zoomSpeed = 0.85;
+    configureMapMouse(this.controls);
+    this.controls.zoomSpeed = 1.2;
     this.controls.panSpeed = 0.7;
     this.controls.addEventListener("start", () => {
+      this.zoomMotion?.cancel();
+      this.navigation?.clear();
       this.follow = false;
       this.tween = null;
     });
-    this.scene.add(new THREE.HemisphereLight("#dddddd", "#151515", 1.0));
-    const sun = new THREE.DirectionalLight("#ffffff", 3.8);
+    this.scene.add(new THREE.HemisphereLight("#dddddd", "#151515", 0.75));
+    const sun = new THREE.DirectionalLight("#ffffff", 2.2);
     sun.position.set(-18000, 24000, 10000);
     this.scene.add(sun);
     this.scene.add(new THREE.AmbientLight("#bcbcbc", 0.16));
@@ -203,6 +210,25 @@ export class TheaterRenderer {
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
     this.resize();
+    this.navigation = new CameraNavigation(
+      this.camera,
+      this.controls.target,
+      this.renderer.domElement,
+      () => {
+        this.follow = false;
+        this.tween = null;
+      },
+    );
+    this.zoomMotion = new CameraZoom(
+      this.camera,
+      this.controls,
+      this.renderer.domElement,
+      () => {
+        this.follow = false;
+        this.tween = null;
+      },
+      (ray) => this.zoomSurfacePoint(ray),
+    );
     this.renderer.domElement.addEventListener("pointerdown", this.pointerDown);
     this.renderer.domElement.addEventListener("pointerup", this.pointerUp);
     this.renderer.domElement.addEventListener("dblclick", this.doubleClick);
@@ -224,9 +250,9 @@ export class TheaterRenderer {
         colors = new Float32Array(positions.length);
       const elevations = new Float32Array(columns * columns);
       const c = new THREE.Color(),
-        rock = new THREE.Color("#838383"),
-        low = new THREE.Color("#4d4d4d"),
-        snow = new THREE.Color("#a6a6a6"),
+        rock = new THREE.Color("#727272"),
+        low = new THREE.Color("#474747"),
+        ridge = new THREE.Color("#8a8a8a"),
         deep = new THREE.Color("#242424");
       for (let y = 0; y <= res; y++)
         for (let x = 0; x <= res; x++) {
@@ -245,10 +271,7 @@ export class TheaterRenderer {
             c.copy(deep).multiplyScalar(0.7 + Math.max(0, 1 + h / 450) * 0.35);
           else {
             c.copy(low).lerp(rock, Math.min(1, h / 500 + slope * 0.7));
-            if (h > 650) c.lerp(snow, Math.min(0.65, (h - 650) / 400));
-            const detail =
-              0.94 + 0.06 * Math.sin(east * 0.035) * Math.cos(north * 0.03);
-            c.multiplyScalar(detail);
+            if (h > 650) c.lerp(ridge, Math.min(0.2, (h - 650) / 1200));
           }
           colors.set([c.r, c.g, c.b], i * 3);
         }
@@ -415,18 +438,35 @@ export class TheaterRenderer {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0.96 },
+        uHasNoData: { value: m.zeroIsNoData ? 1 : 0 },
         uHeight: { value: texture },
         uSize: { value: new THREE.Vector2(m.widthMeters, m.heightMeters) },
       },
       vertexShader:
         "varying vec3 vWorld; void main(){ vec4 world=modelMatrix*vec4(position,1.0); vWorld=world.xyz; gl_Position=projectionMatrix*viewMatrix*world; }",
-      fragmentShader: `uniform float uTime;uniform float uOpacity;uniform sampler2D uHeight;uniform vec2 uSize;varying vec3 vWorld;
-        void main(){vec2 uv=vec2(vWorld.x/uSize.x+.5,vWorld.z/uSize.y+.5);
-        float inside=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
-        float depth=mix(400.,-texture2D(uHeight,uv).r,inside);
-        float shallow=exp(-max(depth,0.)/40.);
-        float shade=.12+shallow*.014;
-        gl_FragColor=vec4(vec3(shade),uOpacity);}`,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform float uHasNoData;
+        uniform sampler2D uHeight;
+        uniform vec2 uSize;
+        varying vec3 vWorld;
+        void main() {
+          vec2 uv=vec2(vWorld.x/uSize.x+.5,vWorld.z/uSize.y+.5);
+          float inside=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
+          float elevation=texture2D(uHeight,uv).r;
+          float missing=uHasNoData*inside*(1.-step(.00001,abs(elevation)));
+          float depth=mix(400.,-elevation,inside);
+          float shade=.12+exp(-max(depth,0.)/40.)*.014;
+          // Unknown depth gets an opaque cartographic water surface. It is not
+          // a flat seabed: the heightfield and movement constraints stay empty.
+          float cutaway=1.-step(.5,uOpacity);
+          float band=(vWorld.x+vWorld.z)/180.;
+          float edge=max(fwidth(band),.002);
+          float hatch=1.-smoothstep(edge,edge*2.,abs(fract(band)-.5));
+          shade=mix(shade,.18+hatch*.025,missing*cutaway);
+          float opacity=mix(uOpacity,.98,missing*cutaway);
+          gl_FragColor=vec4(vec3(shade),opacity);
+        }`,
     });
     this.water = new THREE.Mesh(
       new THREE.CircleGeometry(this.theaterRadius, 1024),
@@ -484,6 +524,8 @@ export class TheaterRenderer {
   setWorld(world: World) {
     this.world = world;
     if (world.run_id !== this.lastRun) {
+      this.navigation.clear();
+      this.zoomMotion.cancel();
       for (const v of this.visuals.values()) this.removeVisual(v);
       this.visuals.clear();
       this.lastSequence = -1;
@@ -651,6 +693,8 @@ export class TheaterRenderer {
   focus(id: string, following = false) {
     const a = this.world?.assets.find((a) => a.id === id);
     if (!a) return;
+    this.navigation.clear();
+    this.zoomMotion.cancel();
     const p = this.toScene(a.position);
     const range = { air: 3000, surface: 2000, subsurface: 1500, ground: 1000 }[
       a.domain
@@ -674,6 +718,8 @@ export class TheaterRenderer {
     return this.follow;
   }
   overview(animate = true) {
+    this.navigation.clear();
+    this.zoomMotion.cancel();
     this.follow = false;
     const cfg = this.world?.scenario.camera;
     const p = cfg
@@ -695,6 +741,8 @@ export class TheaterRenderer {
     }
   }
   topDown() {
+    this.navigation.clear();
+    this.zoomMotion.cancel();
     this.follow = false;
     const target = this.controls.target.clone();
     this.tween = {
@@ -713,13 +761,25 @@ export class TheaterRenderer {
       targetTo: target,
     };
   }
-  zoom(factor: number) {
-    const offset = this.camera.position
-      .clone()
-      .sub(this.controls.target)
-      .multiplyScalar(factor);
-    this.camera.position.copy(this.controls.target).add(offset);
-    this.controls.update();
+  zoom(direction: "in" | "out") {
+    this.navigation.clear();
+    this.zoomMotion.step(direction);
+  }
+  private zoomSurfacePoint(ray: THREE.Ray) {
+    if (Math.abs(ray.direction.y) < 0.001) return null;
+    let elevation = this.controls.target.y;
+    const point = new THREE.Vector3();
+    for (let i = 0; i < 5; i++) {
+      const distance = (elevation - ray.origin.y) / ray.direction.y;
+      if (distance <= 0 || distance > 180000) return null;
+      ray.at(distance, point);
+      if (Math.hypot(point.x, point.z) > this.theaterRadius) return null;
+      const ground = sampleTerrain(this.terrain, point.x, -point.z);
+      const next = this.options.bathymetry ? ground : Math.max(0, ground);
+      if (Math.abs(next - elevation) < 0.2) return point;
+      elevation = next;
+    }
+    return point;
   }
   private resize() {
     const w = this.host.clientWidth,
@@ -752,6 +812,11 @@ export class TheaterRenderer {
   private renderFrame() {
     this.animation = requestAnimationFrame(this.animate);
     const now = performance.now();
+    const dt = (now - this.lastFrame) / 1000;
+    this.navigationDelta.copy(this.camera.position);
+    this.navigation.update(dt);
+    this.navigationDelta.subVectors(this.camera.position, this.navigationDelta);
+    this.zoomMotion.translateAnchor(this.navigationDelta);
     if (this.tween) {
       const t = Math.min(1, (now - this.tween.start) / 1050),
         ease = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
@@ -770,6 +835,7 @@ export class TheaterRenderer {
         this.controls.target.copy(visual.root.position);
       }
     }
+    this.zoomMotion.update(dt);
     this.controls.update();
     for (const a of this.world?.assets ?? []) {
       const v = this.visuals.get(a.id);
@@ -855,6 +921,8 @@ export class TheaterRenderer {
     cancelAnimationFrame(this.animation);
     this.observer.disconnect();
     this.controls.dispose();
+    this.navigation.dispose();
+    this.zoomMotion.dispose();
     this.detailedTerrain?.dispose();
     for (const v of this.visuals.values()) this.removeVisual(v);
     this.visuals.clear();

@@ -31,10 +31,12 @@ Open **http://127.0.0.1:5173**. Scenarios load paused. Select **Run** or press *
 
 ## Use the theater
 
-- Drag to orbit, right-drag to pan, scroll/pinch to zoom.
+- Left-drag to orbit, middle- or right-drag to pan, scroll/pinch to zoom.
+- Hold **W/A/S/D** to move across the map relative to the camera, with eased acceleration, turning and a gradual glide when released. **Q/E** move down/up; **Shift** moves three times faster. Speed scales with camera distance. Navigation remains active while paused and cancels focus/follow when you take control. Typing in fields and browser shortcuts are unaffected; losing window focus stops movement immediately.
+- Wheel/trackpad zoom eases toward the terrain under the cursor. Zoom steps cover more distance in the overview and become finer near the surface; the zoom buttons use the same adaptive pacing. Reversing scroll reverses the zoom goal immediately, and large bursts respect the distance limits without teleporting.
 - Click any unit symbol to inspect it. Double-click, or select **Focus asset**, to zoom to its position. **Follow** keeps the camera with a moving asset.
 - **Assets** opens the searchable roster. Domain filters in the roster and display-layer toggles are independent.
-- **Subsurface** makes water translucent. Focusing an underwater asset enables it automatically.
+- **Subsurface** makes water translucent over known seabed. Hatched water marks unknown depth coverage at sea level; it supplies no seabed geometry and remains blocked for waterborne navigation. Focusing an underwater asset enables the cutaway automatically.
 - **Layers** controls annotations, contours, routes, coverage and domain visibility.
 - **Run / Pause** freezes the simulation clock, motion and energy use; the camera remains interactive. **Step** advances exactly one simulated second while paused. Rates are 1×, 4× and 16×.
 - The scenario menu loads exercises, imports/exports JSON, and reloads edited content files. Loading or restarting an exercise returns it to a paused initial state.
