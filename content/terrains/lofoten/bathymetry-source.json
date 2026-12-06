@@ -1,0 +1,9 @@
+{
+  "requestUrl": "https://wms.geonorge.no/skwms1/wms.dtm2?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=bathymetry50m&CRS=EPSG%3A25833&RESPONSE_CRS=EPSG%3A25833&BBOX=460800%2C7550950%2C490450%2C7580550&RESX=50&RESY=50&FORMAT=AAIGRID&INTERPOLATION=nearest",
+  "accessed": "2026-12-06",
+  "sha256": "4fde4628dc34eb6d36782b52273798a8ebc780994ba83c656362e8f7b6b66d2c",
+  "crs": "EPSG:25833",
+  "verticalDatum": "Chart datum (sjokartnull); no tidal datum conversion",
+  "resolutionMeters": 50,
+  "resampling": "nearest neighbour; no filters or infill"
+}
