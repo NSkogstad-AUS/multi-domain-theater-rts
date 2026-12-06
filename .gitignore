@@ -6,4 +6,5 @@ __pycache__/
 node_modules/
 console/dist/
 logs/
+.terrain-import/
 .DS_Store

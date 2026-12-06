@@ -1,0 +1,73 @@
+{
+  "dataset": "NOAA NCEI ETOPO 2022 v1, 15 arc-second, ice surface",
+  "metadataUrl": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.das",
+  "providerUrl": "https://www.ncei.noaa.gov/products/etopo-global-relief-model",
+  "acquiredUTC": "2026-12-06T06:05:39.069752+00:00",
+  "sha256": "c2770e349c5675967870c0242103b856b501311450176a572ec3f09374d1f053",
+  "exports": [
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B26231:1:26486%5D%5B27702:1:30065%5D",
+      "sha256": "355619b1f753a35a82e30e097d6e089680930ba2c1ddca5f5ba04e941a6037c7",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:25.694230+00:00",
+      "sourceArchive": "source/etopo2022-26231-26486.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B26487:1:26742%5D%5B27702:1:30065%5D",
+      "sha256": "857bbbc61372e7a4af035173cb73abe197ac5aee601d5eb76e7d7c634c4deb38",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:25.659996+00:00",
+      "sourceArchive": "source/etopo2022-26487-26742.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B26743:1:26998%5D%5B27702:1:30065%5D",
+      "sha256": "0443e2644704671a6a69c9771d166daf1b6cb28a1415c63a0bab85459592df31",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:22.294428+00:00",
+      "sourceArchive": "source/etopo2022-26743-26998.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B26999:1:27254%5D%5B27702:1:30065%5D",
+      "sha256": "cf5291c183bf025041dc892654b2d5fadb0dae336527a891a6f4b4cd0fde0b2c",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:28.451230+00:00",
+      "sourceArchive": "source/etopo2022-26999-27254.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B27255:1:27510%5D%5B27702:1:30065%5D",
+      "sha256": "839dd8064be2c0cd722dc4a35037898f54d07f3b85613376e45b568d7be98b82",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:33.303407+00:00",
+      "sourceArchive": "source/etopo2022-27255-27510.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B27511:1:27766%5D%5B27702:1:30065%5D",
+      "sha256": "5506a40bb81e0c68a8c94b79fd5849bc9482ac7d42b209d039a5f9f141fe89f5",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:33.316723+00:00",
+      "sourceArchive": "source/etopo2022-27511-27766.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B27767:1:28022%5D%5B27702:1:30065%5D",
+      "sha256": "28c8c4fb189d7b46646a2675fa8c12e79e642f55d87de9638fd1923f86d77164",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:32.620233+00:00",
+      "sourceArchive": "source/etopo2022-27767-28022.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B28023:1:28278%5D%5B27702:1:30065%5D",
+      "sha256": "17d2d948bbd811d44ad1e0be9441f37bfb8eb4a1086970e02afb11f1780508cf",
+      "uncompressedBytes": 2441929,
+      "acquiredUTC": "2026-12-06T06:05:39.005875+00:00",
+      "sourceArchive": "source/etopo2022-28023-28278.dods.gz"
+    },
+    {
+      "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B28279:1:28392%5D%5B27702:1:30065%5D",
+      "sha256": "ad49fcdb652c8ad88543b64d0267e594ad0c4dddf682cf20e49454964164c548",
+      "uncompressedBytes": 1098041,
+      "acquiredUTC": "2026-12-06T06:05:36.973261+00:00",
+      "sourceArchive": "source/etopo2022-28279-28392.dods.gz"
+    }
+  ],
+  "license": "NOAA data are freely usable and redistributable; see provider terms."
+}
