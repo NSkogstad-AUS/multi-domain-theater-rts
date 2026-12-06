@@ -29,10 +29,13 @@ export class TerrainPyramid {
   private disposed = false;
   private frustum = new THREE.Frustum();
   private matrix = new THREE.Matrix4();
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private nextRetry = Infinity;
 
   constructor(
     private manifest: Manifest,
     clip: <T extends THREE.Material>(material: T) => T,
+    private onChange: () => void = () => {},
   ) {
     this.material = clip(
       new THREE.MeshStandardMaterial({
@@ -96,15 +99,29 @@ export class TerrainPyramid {
   }
 
   private request(tile: Tile) {
-    if (
-      tile.view ||
-      tile.loading ||
-      tile.retryAt > performance.now() ||
-      this.disposed
-    )
+    if (tile.retryAt > performance.now()) {
+      this.scheduleRetry(tile.retryAt);
       return;
+    }
+    if (tile.view || tile.loading || this.disposed) return;
     this.queued.add(tile.key);
     this.pump();
+  }
+  private scheduleRetry(at: number) {
+    if (this.disposed || at >= this.nextRetry) return;
+    clearTimeout(this.retryTimer);
+    this.nextRetry = at;
+    this.retryTimer = setTimeout(
+      () => {
+        this.retryTimer = undefined;
+        this.nextRetry = Infinity;
+        if (!this.disposed) {
+          this.lastUpdate = -Infinity;
+          this.onChange();
+        }
+      },
+      Math.max(0, at - performance.now()),
+    );
   }
   private pump() {
     while (this.pending < 3 && this.queued.size && !this.disposed) {
@@ -132,10 +149,13 @@ export class TerrainPyramid {
           tile.view.visible = false;
           this.group.add(tile.view);
           this.lastUpdate = -Infinity;
+          this.onChange();
         })
         .catch((error) => {
+          if (this.disposed) return;
           if (error.name !== "AbortError") {
             tile.retryAt = performance.now() + 5000;
+            this.scheduleRetry(tile.retryAt);
             console.warn(
               "Detailed terrain tile unavailable; retaining parent.",
               error,
@@ -193,11 +213,18 @@ export class TerrainPyramid {
         colors.push(color.r, color.g, color.b);
       }
     const lines: number[][] = [[], [], []];
-    const levels = [0, 100, 200, 400, 600, 800, -100, -200, -300];
+    const levels = this.manifest.contourLevels ?? [
+      0, 100, 200, 400, 600, 800, -100, -200, -300,
+    ];
+    const missing = (index: number) =>
+      this.manifest.zeroIsNoData !== false && heights[index] === 0;
     const triangle = (a: number, b: number, c: number) => {
-      if (heights[a] === 0 || heights[b] === 0 || heights[c] === 0) return;
+      if (missing(a) || missing(b) || missing(c)) return;
       indices.push(a, b, c);
+      const low = Math.min(heights[a], heights[b], heights[c]);
+      const high = Math.max(heights[a], heights[b], heights[c]);
       for (const level of levels) {
+        if (level < low || level > high) continue;
         const ids = [a, b, c],
           crosses: number[] = [];
         for (let edge = 0; edge < 3; edge++) {
@@ -240,7 +267,7 @@ export class TerrainPyramid {
       for (let i = 0; i < n; i++) {
         const a = edge[i],
           b = edge[i + 1];
-        if (heights[a] === 0 || heights[b] === 0) continue;
+        if (missing(a) || missing(b)) continue;
         const c = positions.length / 3;
         // Separate wall vertices keep vertical faces out of the top-surface
         // normal average; sharing them creates an artificial dark tile grid.
@@ -293,8 +320,13 @@ export class TerrainPyramid {
       }
   }
 
-  update(camera: THREE.PerspectiveCamera, viewportHeight: number, now: number) {
-    if (now - this.lastUpdate < 180 || this.disposed) return;
+  update(
+    camera: THREE.PerspectiveCamera,
+    viewportHeight: number,
+    now: number,
+    settled = false,
+  ) {
+    if ((!settled && now - this.lastUpdate < 180) || this.disposed) return;
     this.lastUpdate = now;
     const root = this.tile(0, 0, 0);
     if (!root.view) {
@@ -390,6 +422,7 @@ export class TerrainPyramid {
   dispose() {
     this.disposed = true;
     this.abort.abort();
+    clearTimeout(this.retryTimer);
     this.queued.clear();
     for (const tile of this.tiles.values()) this.disposeView(tile);
     this.tiles.clear();

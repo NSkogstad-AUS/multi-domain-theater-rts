@@ -19,10 +19,23 @@ def finite(value, label, low=-1e9, high=1e9):
     return value
 
 
+def validate_contours(metadata):
+    if 'contourLevels' in metadata:
+        levels=metadata['contourLevels']
+        if not isinstance(levels,list) or not 1<=len(levels)<=32: raise ValueError('Use 1 to 32 contour levels')
+        previous=-12001
+        for value in levels:
+            value=finite(value,'contour level',-12000,20000)
+            if value<=previous: raise ValueError('Contour levels must be ascending and unique')
+            previous=value
+    if 'zeroIsNoData' in metadata and not isinstance(metadata['zeroIsNoData'],bool): raise ValueError('zeroIsNoData must be true or false')
+
+
 class TerrainPack:
     def __init__(self, folder):
         self.metadata=json.loads((folder/'metadata.json').read_text())
         m=self.metadata
+        validate_contours(m)
         for key in ['name','source','bathymetry']:
             if not isinstance(m.get(key),str): raise ValueError(f'Terrain {key} must be text')
         if 'attributionShort' in m and not isinstance(m['attributionShort'],str): raise ValueError('Terrain attribution must be text')
@@ -33,6 +46,8 @@ class TerrainPack:
         if 'detailManifest' in m:
             if m['detailManifest']!=f'/terrains/{folder.name}/detail/manifest.json': raise ValueError('Detail manifest must reference its local terrain pack')
             detail=json.loads((folder/'detail/manifest.json').read_text())
+            validate_contours(detail)
+            if any(detail.get(k)!=m.get(k) for k in ['contourLevels','zeroIsNoData']): raise ValueError('Detail terrain semantics mismatch')
             revision=m.get('detailRevision','')
             if not isinstance(revision,str) or not re.fullmatch(r'[a-f0-9]{16}',revision): raise ValueError('Invalid detail terrain revision')
             if detail.get('version')!=1 or detail.get('revision')!=revision: raise ValueError('Detail terrain revision mismatch')
@@ -131,24 +146,41 @@ class Catalog:
         except (ValueError,TypeError,AttributeError): raise ValueError('startTimeUTC must be a valid ISO 8601 time with timezone')
         for key in ['subtitle','description']:
             if key in scenario and (not isinstance(scenario[key],str) or len(scenario[key])>2000): raise ValueError(f'{key} must be text under 2000 characters')
+        if 'view' in scenario:
+            if not isinstance(scenario['view'],dict) or any(k not in ['bathymetry','contours'] or not isinstance(v,bool) for k,v in scenario['view'].items()): raise ValueError('Invalid scenario view option')
         if 'camera' in scenario:
+            camera_limit=max(200000,max(self.terrains[scenario['terrain']].metadata[k] for k in ['widthMeters','heightMeters'])*4)
             camera=scenario['camera']
             if not isinstance(camera,dict): raise ValueError('camera must have position and target vectors')
             for key in ['position','target']:
                 p=camera.get(key)
                 if not isinstance(p,list) or len(p)!=3: raise ValueError(f'camera.{key} must have three coordinates')
-                for v in p: finite(v,f'camera.{key}',-200000,200000)
+                for v in p: finite(v,f'camera.{key}',-camera_limit,camera_limit)
             if camera['position']==camera['target']: raise ValueError('Camera position and target must differ')
         for key in ['labels','features']:
+            annotation_limit=max(200000,max(self.terrains[scenario['terrain']].metadata[k] for k in ['widthMeters','heightMeters'])/2)
             items=scenario.get(key,[])
             if not isinstance(items,list) or len(items)>100: raise ValueError(f'{key} must be an array of at most 100 entries')
             for item in items:
                 if not isinstance(item,dict) or not isinstance(item.get('name'),str) or not 1<=len(item['name'])<=100: raise ValueError(f'{key} entries require a name')
+                if key=='labels':
+                    if 'kind' in item and item['kind'] not in ['airbase','naval-base','airport','port','city','island']: raise ValueError('Invalid reference location kind')
+                    for field in ['sourceName','description']:
+                        if field in item and (not isinstance(item[field],str) or len(item[field])>2000): raise ValueError('Invalid reference text')
+                    if 'sourceUrl' in item and (not isinstance(item['sourceUrl'],str) or len(item['sourceUrl'])>2000 or not item['sourceUrl'].startswith(('https://','http://'))): raise ValueError('Source URL must use HTTP or HTTPS')
+                    if 'geographic' in item:
+                        geo=item['geographic']
+                        if not isinstance(geo,dict): raise ValueError('Invalid reference coordinate')
+                        lat=finite(geo.get('latitude'),'reference latitude',-90,90)
+                        lon=finite(geo.get('longitude'),'reference longitude',-180,180)
+                        center=self.terrains[scenario['terrain']].metadata['center']
+                        expected=[(lon-center['longitude'])*111320*math.cos(math.radians(center['latitude'])),(lat-center['latitude'])*111320]
+                        if not isinstance(item.get('position'),list) or len(item['position'])!=3 or any(not isinstance(item['position'][i],(int,float)) or abs(item['position'][i]-expected[i])>1 for i in range(2)): raise ValueError('Reference coordinate does not match its geographic position')
                 points=[item.get('position')] if key=='labels' else item.get('points')
                 if not isinstance(points,list) or len(points)>500: raise ValueError('Invalid annotation points')
                 for point in points:
                     if not isinstance(point,list) or len(point)!=3: raise ValueError('Annotation points must have three coordinates')
-                    for v in point: finite(v,'annotation coordinate',-200000,200000)
+                    for v in point: finite(v,'annotation coordinate',-annotation_limit,annotation_limit)
         assets=scenario.get('assets')
         if not isinstance(assets,list) or len(assets)>250: raise ValueError('Scenarios support up to 250 assets')
         ids=set()

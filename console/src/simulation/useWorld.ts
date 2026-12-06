@@ -131,6 +131,9 @@ export function useTerrain(metadata: World["terrain"] | undefined) {
             detail.widthMeters !== metadata.widthMeters ||
             detail.heightMeters !== metadata.heightMeters ||
             detail.revision !== metadata.detailRevision ||
+            detail.zeroIsNoData !== metadata.zeroIsNoData ||
+            JSON.stringify(detail.contourLevels) !==
+              JSON.stringify(metadata.contourLevels) ||
             !detail.tileRoot.startsWith(`/terrains/${metadata.id}/detail/`)
           )
             throw new Error("Detailed terrain manifest is invalid.");

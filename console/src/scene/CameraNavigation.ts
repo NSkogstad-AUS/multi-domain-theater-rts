@@ -109,7 +109,7 @@ export class CameraNavigation {
     const speed = THREE.MathUtils.clamp(
       this.camera.position.distanceTo(this.target) * 0.35,
       2,
-      12000,
+      Math.max(12000, this.camera.far / 15),
     );
     const dt = THREE.MathUtils.clamp(seconds, 0, 0.05);
     if (!dt) return false;

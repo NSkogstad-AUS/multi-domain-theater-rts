@@ -35,6 +35,15 @@ export type Asset = AssetSpec & {
   waypoint: number;
   route: Position[];
 };
+export type ReferencePlace = {
+  name: string;
+  position: Position;
+  kind?: "airbase" | "naval-base" | "airport" | "port" | "city" | "island";
+  geographic?: { latitude: number; longitude: number };
+  sourceUrl?: string;
+  sourceName?: string;
+  description?: string;
+};
 export type Scenario = {
   schemaVersion: 1;
   id: string;
@@ -43,9 +52,10 @@ export type Scenario = {
   description: string;
   terrain: string;
   startTimeUTC: string;
+  view?: { bathymetry?: boolean; contours?: boolean };
   camera?: { position: Position; target: Position };
   assets: AssetSpec[];
-  labels?: { name: string; position: Position }[];
+  labels?: ReferencePlace[];
   features?: { name: string; kind: string; points: Position[] }[];
 };
 export type ScenarioSummary = Pick<
@@ -74,6 +84,8 @@ export type TerrainMetadata = {
   detailManifest?: string;
   detailRevision?: string;
   landDetailSpacingMeters?: number;
+  landSourceName?: string;
+  contourLevels?: number[];
   source: string;
 };
 export type TerrainPyramid = {
@@ -84,6 +96,8 @@ export type TerrainPyramid = {
   heightMeters: number;
   sampleSpacingMeters: number;
   revision: string;
+  zeroIsNoData?: boolean;
+  contourLevels?: number[];
   tileRoot: string;
   minElevation: number;
   maxElevation: number;

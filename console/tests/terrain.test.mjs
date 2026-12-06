@@ -128,3 +128,22 @@ test("LOD keeps parent coverage until every replacement tile is ready", async ()
     await flush();
   }
 });
+
+test("regional relief retains legitimate zero elevations and builds configured mountain and deep-water contours", async () => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = (_url, options) => new Promise((_resolve,reject) =>
+    options.signal.addEventListener("abort",()=>reject(new DOMException("aborted","AbortError"))));
+  const pyramid = new TerrainPyramid({...manifest,zeroIsNoData:false, contourLevels:[-4000,-1000,0,1000,3000]},m=>m);
+  try {
+    const heights = Float32Array.from({length:81},(_,i)=> (i%9-4)*1000);
+    const view = pyramid.build(pyramid.tile(0,0,0),heights);
+    const geometry = view.children[0].geometry;
+    assert.ok(Array.from(geometry.index.array).includes(4), "sea-zero samples remain real geometry");
+    assert.ok(view.children[2].geometry.attributes.position.count>0,"land contours exist");
+    assert.ok(view.children[3].geometry.attributes.position.count>0,"seabed contours exist");
+    for(const [child,allowed] of [[view.children[2],[1000.8,3000.8]], [view.children[3],[-3999.2,-999.2]]])
+      for(let i=0;i<child.geometry.attributes.position.count;i++)
+        assert.ok(allowed.some(h=>Math.abs(child.geometry.attributes.position.getY(i)-h)<.001));
+    for(const child of view.children) child.geometry.dispose();
+  } finally { pyramid.dispose();globalThis.fetch=oldFetch; }
+});
