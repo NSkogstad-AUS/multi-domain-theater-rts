@@ -1144,6 +1144,10 @@ export class TheaterRenderer {
     const zooming = this.zoomMotion.update(dt);
     const orbiting = this.controls.update();
     if (!this.tween) this.synchronizeAnchor();
+    // DOM markers must use the same final camera transform as the 3D draw.
+    // WebGLRenderer refreshes these matrices later, after marker projection;
+    // waiting for it leaves labels using an earlier orbit/pan/anchor position.
+    this.camera.updateMatrixWorld();
     for (const a of this.world?.assets ?? []) {
       const v = this.visuals.get(a.id);
       if (!v) continue;

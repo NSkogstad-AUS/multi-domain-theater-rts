@@ -394,3 +394,114 @@ test("reference locations keep a fixed geographic orbit pivot across React selec
   instance.setSelected(null, true);
   assert.equal(instance.placeAnchor, null);
 });
+
+test("paused asset and place markers match the rendered camera during repeated orbit, pan, zoom, and idle frames", () => {
+  const { instance } = rendererState();
+  const coordinates = [
+    [10000, -10000, 0],
+    [0, -2000, 500],
+    [-20000, 30000, 6000],
+    [14000, 9000, -150],
+  ];
+  instance.world = {
+    assets: coordinates.map((position, i) => ({
+      id: String(i),
+      position: [...position],
+      domain: ["surface", "ground", "air", "subsurface"][i],
+    })),
+    scenario: {
+      labels: [
+        { name: "Fixed reference", kind: "port", position: [12000, 13000, 0] },
+      ],
+    },
+  };
+  const original = structuredClone(instance.world);
+  const element = () => ({ style: {}, classList: { toggle() {} } });
+  instance.visuals = new Map(
+    instance.world.assets.map((a) => {
+      const root = new THREE.Group();
+      root.position.set(a.position[0], a.position[2], -a.position[1]);
+      return [a.id, { root, label: element(), stem: {}, trail: {} }];
+    }),
+  );
+  instance.placeLabels = [element()];
+  instance.host = { clientWidth: 1200, clientHeight: 800 };
+  instance.options = {
+    labels: true,
+    domains: { air: true, ground: true, surface: true, subsurface: true },
+  };
+  instance.camera = new THREE.PerspectiveCamera(43, 1200 / 800, 1, 6000000);
+  instance.camera.position.set(350000, 650000, 800000);
+  instance.camera.lookAt(0, 0, 0);
+  instance.camera.updateMatrixWorld();
+  instance.controls = {
+    target: new THREE.Vector3(),
+    update() {
+      instance.camera.lookAt(this.target);
+      return false;
+    },
+  };
+  instance.navigation = { update: () => false };
+  instance.navigationDelta = new THREE.Vector3();
+  instance.zoomMotion = { translateAnchor() {}, update: () => false };
+  instance.frames = 0;
+  instance.statsAt = 0;
+  instance.lastFrame = 0;
+  instance.onStats = () => {};
+  instance.renderer = {
+    render(_scene, camera) {
+      // WebGLRenderer updates matrices before drawing 3D terrain and route geometry.
+      camera.updateMatrixWorld();
+    },
+  };
+  const assertMarker = (label, point, enabled = true) => {
+    const projected = point.clone().project(instance.camera);
+    const expectedX = (projected.x * 0.5 + 0.5) * 1200;
+    const expectedY = (-projected.y * 0.5 + 0.5) * 800;
+    const pixels = label.style.transform.match(
+      /translate\(([^p]+)px,([^p]+)px\)/,
+    );
+    const error = Math.hypot(
+      Number(pixels[1]) - expectedX,
+      Number(pixels[2]) - expectedY,
+    );
+    assert.ok(
+      error < 1e-6,
+      `marker differs from its rendered world position by ${error.toFixed(2)} pixels`,
+    );
+    const visible =
+      enabled &&
+      projected.z < 1 &&
+      projected.z > -1 &&
+      Math.abs(projected.x) < 1.25 &&
+      Math.abs(projected.y) < 1.25;
+    assert.equal(label.style.display, visible ? "" : "none");
+  };
+  for (let i = 0; i < 100; i++) {
+    const range = i % 2 ? 800000 : 40000;
+    const angle = i * 0.37;
+    instance.camera.position.set(
+      Math.sin(angle) * range,
+      range * 0.65,
+      Math.cos(angle) * range,
+    );
+    instance.controls.target.set(i * 800, 0, -i * 1200);
+    instance.follow = i % 3 === 0;
+    instance.selected = "3";
+    instance.placeAnchor =
+      i % 5 === 0 ? new THREE.Vector3(12000, 0, -13000) : null;
+    instance.renderFrame((i + 1) * 17);
+    for (const visual of instance.visuals.values())
+      assertMarker(visual.label, visual.root.position);
+    assertMarker(instance.placeLabels[0], new THREE.Vector3(12000, 0, -13000));
+  }
+  // Paused, on-demand rendering must also leave the final frame aligned.
+  instance.renderFrame(1717);
+  for (const visual of instance.visuals.values())
+    assertMarker(visual.label, visual.root.position);
+  assert.deepEqual(
+    instance.world,
+    original,
+    "camera movement must not change simulation coordinates",
+  );
+});
