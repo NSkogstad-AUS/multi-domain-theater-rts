@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Box,
@@ -39,7 +39,9 @@ import {
 } from "../simulation/types";
 import type { Domain, Scenario, ViewOptions } from "../simulation/types";
 import { useTerrain, useWorld } from "../simulation/useWorld";
-import { DomainIcon } from "./DomainIcon";
+import { useRegionalPlaces } from "../simulation/useRegionalPlaces";
+import { mergeRegionalPlaces } from "../simulation/RegionalPlaces";
+import { DomainIcon, UnitIcon } from "./DomainIcon";
 import { AssetInspector } from "./AssetInspector";
 import { PlaceInspector } from "./PlaceInspector";
 import { AddAsset } from "./AddAsset";
@@ -56,15 +58,29 @@ import {
 export function App() {
   const { world, connected, stale, error, setError, command } = useWorld();
   const { terrain, error: terrainError } = useTerrain(world?.terrain);
+  const { places: regionalPlaces, error: placesError } = useRegionalPlaces(
+    world?.terrain.id,
+  );
+  // Keep the display catalogue out of protocol snapshots and exported scenarios.
+  // Reference points are static for a run; telemetry updates do not rebuild this index.
+  const places = useMemo(
+    () => mergeRegionalPlaces(world?.scenario.labels ?? [], regionalPlaces),
+    [world?.run_id, world?.scenario.id, regionalPlaces],
+  );
+  const displayWorld = useMemo(
+    () =>
+      world
+        ? { ...world, scenario: { ...world.scenario, labels: places } }
+        : null,
+    [world, places],
+  );
   const [selected, setSelected] = useState<string | null>(null),
     [query, setQuery] = useState("");
   const [selectedPlace, setSelectedPlace] = useState<number | null>(null);
-  const place =
-    selectedPlace === null
-      ? null
-      : (world?.scenario.labels?.[selectedPlace] ?? null);
+  const place = selectedPlace === null ? null : (places[selectedPlace] ?? null);
   const [filter, setFilter] = useState<Domain | "all">("all");
   const [options, setOptions] = useState<ViewOptions>(() => readViewOptions());
+  const [mapOnly, setMapOnly] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false),
     [libraryOpen, setLibraryOpen] = useState(false),
     [adding, setAdding] = useState(false),
@@ -114,10 +130,9 @@ export function App() {
     setSelectedPlace(index);
   };
   const focusPlace = (index: number) => {
-    const point = world?.scenario.labels?.[index];
+    const point = places[index];
     if (!point) return;
     selectPlace(index);
-    setOptions((o) => ({ ...o, labels: true }));
     renderer.current?.focusPlace(point.position);
     renderer.current?.focusMap();
   };
@@ -257,6 +272,17 @@ export function App() {
       )
       .sort((a, b) => DOMAINS.indexOf(a.domain) - DOMAINS.indexOf(b.domain)) ??
     [];
+  const referenceMatches = useMemo(
+    () =>
+      places
+        .map((p, index) => ({ p, index }))
+        .filter(({ p }) =>
+          `${p.name} ${p.localName ?? ""} ${p.kind ?? ""}`
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+        ),
+    [places, query],
+  );
   shortcutHandler.current = (event) => {
     const action = shortcutFor(event);
     if (!action) return;
@@ -566,12 +592,7 @@ export function App() {
                         shown.find((a) => a.id === selected) ?? shown[0];
                       if (target) focusAsset(target.id);
                       else {
-                        const index =
-                          world?.scenario.labels?.findIndex((p) =>
-                            `${p.name} ${p.kind ?? ""}`
-                              .toLowerCase()
-                              .includes(query.trim().toLowerCase()),
-                          ) ?? -1;
+                        const index = referenceMatches[0]?.index ?? -1;
                         if (index >= 0) focusPlace(index);
                       }
                     } else if (e.key === "Escape") {
@@ -671,64 +692,56 @@ export function App() {
                     );
                   },
                 )}
-                {filter === "all" &&
-                  world?.scenario.labels?.some((p) => p.kind) && (
-                    <section className="domain-group">
-                      <div className="domain-heading">
-                        <Compass size={13} />
-                        <h3>Reference locations</h3>
+                {filter === "all" && places.some((p) => p.kind) && (
+                  <section className="domain-group">
+                    <div className="domain-heading">
+                      <Compass size={13} />
+                      <h3>Reference locations</h3>
+                      <span>{referenceMatches.length.toLocaleString()}</span>
+                    </div>
+                    {referenceMatches.slice(0, 120).map(({ p, index }) => (
+                      <div
+                        className={`unit-row ${selectedPlace === index ? "selected" : ""}`}
+                        key={index}
+                      >
+                        <button
+                          className="unit-main"
+                          onClick={() => selectPlace(index)}
+                          onDoubleClick={() => focusPlace(index)}
+                          aria-pressed={selectedPlace === index}
+                          title="Inspect reference · Double-click to anchor"
+                        >
+                          <span className="unit-symbol">
+                            <Compass size={16} />
+                          </span>
+                          <span className="unit-copy">
+                            <strong>{p.name}</strong>
+                            <span>
+                              {p.kind?.replaceAll("-", " ") ??
+                                "Geographic reference"}
+                            </span>
+                          </span>
+                        </button>
+                        <button
+                          className="unit-focus"
+                          title={`Focus ${p.name}`}
+                          aria-label={`Focus ${p.name}`}
+                          onClick={() => focusPlace(index)}
+                        >
+                          <Crosshair size={13} />
+                        </button>
                       </div>
-                      {world.scenario.labels
-                        .map((p, index) => ({ p, index }))
-                        .filter(({ p }) =>
-                          `${p.name} ${p.kind ?? ""}`
-                            .toLowerCase()
-                            .includes(query.trim().toLowerCase()),
-                        )
-                        .map(({ p, index }) => (
-                          <div
-                            className={`unit-row ${selectedPlace === index ? "selected" : ""}`}
-                            key={index}
-                          >
-                            <button
-                              className="unit-main"
-                              onClick={() => selectPlace(index)}
-                              onDoubleClick={() => focusPlace(index)}
-                              aria-pressed={selectedPlace === index}
-                              title="Inspect reference · Double-click to anchor"
-                            >
-                              <span className="unit-symbol">
-                                <Compass size={16} />
-                              </span>
-                              <span className="unit-copy">
-                                <strong>{p.name}</strong>
-                                <span>
-                                  {p.kind?.replaceAll("-", " ") ??
-                                    "Geographic reference"}
-                                </span>
-                              </span>
-                            </button>
-                            <button
-                              className="unit-focus"
-                              title={`Focus ${p.name}`}
-                              aria-label={`Focus ${p.name}`}
-                              onClick={() => focusPlace(index)}
-                            >
-                              <Crosshair size={13} />
-                            </button>
-                          </div>
-                        ))}
-                    </section>
-                  )}
+                    ))}
+                    {referenceMatches.length > 120 && (
+                      <p className="reference-list-note">
+                        Showing the first 120. Search by name or place type to
+                        narrow the results.
+                      </p>
+                    )}
+                  </section>
+                )}
                 {!shown.length &&
-                  !(
-                    filter === "all" &&
-                    world?.scenario.labels?.some((p) =>
-                      `${p.name} ${p.kind ?? ""}`
-                        .toLowerCase()
-                        .includes(query.trim().toLowerCase()),
-                    )
-                  ) && (
+                  !(filter === "all" && referenceMatches.length > 0) && (
                     <div className="empty-list">
                       {world
                         ? world.assets.length
