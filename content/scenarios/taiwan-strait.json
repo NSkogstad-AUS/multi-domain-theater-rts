@@ -6,6 +6,11 @@
   "description": "A fictional multi-domain observation exercise across a 1,000 km regional terrain. Taiwan, coastal Fujian, Penghu, Kinmen, Matsu, Lanyu, Green Island, the western Sakishima Islands and Batanes appear at geographic coordinates. Published airfields, a naval-base reference, civil airports and ports are reference annotations, not live deployments. NOAA ETOPO 2022 supplies land and seabed relief at 15 arc seconds; local detail spacing is about 488 m, without vertical exaggeration. Distances use a regional planar approximation. Small islets and installation boundaries are not resolved by this terrain. All moving units, teams and routes are invented.",
   "terrain": "taiwan-strait",
   "startTimeUTC": "2026-06-01T06:00:00Z",
+  "environment": {
+    "wind": { "speed": 6, "from": 225 },
+    "current": { "speed": 0.4, "toward": 30 },
+    "seaState": 3
+  },
   "view": {
     "bathymetry": true,
     "contours": true
