@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Crosshair,
+  Copy,
+  Check,
   Navigation,
   Pause,
   Play,
@@ -10,7 +12,8 @@ import {
 } from "lucide-react";
 import { DomainIcon } from "./DomainIcon";
 import { DOMAIN_NAMES, geographic, TEAM_COLORS } from "../simulation/types";
-import type { Asset, World, Position } from "../simulation/types";
+import type { Asset, World } from "../simulation/types";
+import { parseRoute } from "./interactions";
 
 type Props = {
   asset: Asset;
@@ -39,38 +42,77 @@ export function AssetInspector({
   const [speed, setSpeed] = useState(String(a.cruiseSpeed));
   const [editing, setEditing] = useState(false),
     [route, setRoute] = useState("");
+  const [routeError, setRouteError] = useState("");
+  const [copyState, setCopyState] = useState<"idle" | "copying" | "copied">(
+    "idle",
+  );
+  const copyRequest = useRef(0);
   useEffect(() => {
     setSpeed(String(a.cruiseSpeed));
     setEditing(false);
+    setRouteError("");
+    setCopyState("idle");
+    return () => {
+      copyRequest.current++;
+    };
   }, [a.id, world.run_id]);
+  useEffect(() => {
+    if (copyState !== "copied") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+  const copyCoordinates = async () => {
+    const request = ++copyRequest.current;
+    setCopyState("copying");
+    try {
+      await navigator.clipboard.writeText(
+        a.position.map((value) => Number(value.toFixed(2))).join(", "),
+      );
+      if (request === copyRequest.current) setCopyState("copied");
+    } catch {
+      if (request !== copyRequest.current) return;
+      setCopyState("idle");
+      onError(
+        "Coordinates could not be copied. Allow clipboard access, or select the position values in the inspector.",
+      );
+    }
+  };
   const editRoute = () => {
-    setRoute(
-      a.route.map((p) => p.map((v) => Math.round(v)).join(", ")).join("\n"),
-    );
+    setRoute(a.route.map((p) => p.join(", ")).join("\n"));
+    setRouteError("");
     setEditing(true);
   };
   const saveRoute = () => {
+    if (!enabled) return;
     try {
-      const points: Position[] = route.trim()
-        ? route
-            .trim()
-            .split("\n")
-            .map((line) => {
-              const numbers = line.split(",").map((s) => Number(s.trim()));
-              if (
-                numbers.length !== 3 ||
-                numbers.some((n) => !Number.isFinite(n))
-              )
-                throw new Error(
-                  "Enter one east, north, altitude coordinate per line.",
-                );
-              return numbers as Position;
-            })
-        : [];
+      const points = parseRoute(route);
+      if (points.length > 500)
+        throw new Error("Use at most 500 waypoints per asset.");
+      const otherPoints = world.assets.reduce(
+        (total, asset) => total + (asset.id === a.id ? 0 : asset.route.length),
+        0,
+      );
+      if (otherPoints + points.length > 4000)
+        throw new Error(
+          "This scenario supports at most 4,000 waypoints in total.",
+        );
+      for (const [index, point] of points.entries()) {
+        if (
+          Math.abs(point[0]) > world.terrain.widthMeters / 2 ||
+          Math.abs(point[1]) > world.terrain.heightMeters / 2
+        )
+          throw new Error(
+            `Waypoint ${index + 1}: east and north must stay inside the terrain extent.`,
+          );
+        if (point[2] < -2000 || point[2] > 20000)
+          throw new Error(
+            `Waypoint ${index + 1}: altitude must be between −2,000 and 20,000 metres.`,
+          );
+      }
       command("route", { id: a.id, points });
       setEditing(false);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      setRouteError(e instanceof Error ? e.message : String(e));
     }
   };
   return (
@@ -116,13 +158,35 @@ export function AssetInspector({
           <Crosshair size={14} />
           Focus asset <kbd>F</kbd>
         </button>
-        <button onClick={onFollow} className={following ? "active" : ""}>
+        <button
+          onClick={onFollow}
+          className={following ? "active" : ""}
+          aria-pressed={following}
+          title="Release or restore the camera anchor (Shift + F)"
+        >
           <Navigation size={13} />
-          {following ? "Following" : "Follow"}
+          {following ? "Release anchor" : "Anchor camera"}
         </button>
       </div>
       <section className="inspector-section">
-        <h3>Position & motion</h3>
+        <div className="section-label">
+          <h3>Position & motion</h3>
+          <button
+            className="text-button"
+            onClick={() => void copyCoordinates()}
+            disabled={copyState === "copying"}
+            title="Copy east, north, altitude in metres"
+          >
+            {copyState === "copied" ? <Check size={12} /> : <Copy size={12} />}
+            <span role="status">
+              {copyState === "copied"
+                ? "Copied"
+                : copyState === "copying"
+                  ? "Copying…"
+                  : "Copy position"}
+            </span>
+          </button>
+        </div>
         <dl className="data-list">
           <div>
             <dt>Latitude</dt>
@@ -225,21 +289,45 @@ export function AssetInspector({
           </button>
         </div>
         {editing ? (
-          <div className="route-editor">
+          <div
+            className="route-editor"
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setEditing(false);
+              } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                saveRoute();
+              }
+            }}
+          >
             <label>
               East, north, altitude (metres)
               <textarea
                 aria-label="Route coordinates"
+                aria-invalid={!!routeError}
+                aria-describedby={routeError ? "route-error" : "route-help"}
+                autoFocus
                 rows={7}
                 value={route}
-                onChange={(e) => setRoute(e.target.value)}
+                onChange={(e) => {
+                  setRoute(e.target.value);
+                  setRouteError("");
+                }}
                 spellCheck={false}
               />
             </label>
-            <p>
+            <p id="route-help">
               One waypoint per line. Empty route holds position. Ground height
-              follows terrain.
+              follows terrain. Ctrl/Cmd + Enter applies · Esc cancels.
             </p>
+            {routeError && (
+              <p id="route-error" className="field-error" role="alert">
+                {routeError}
+              </p>
+            )}
             <div>
               <button onClick={() => setEditing(false)}>Cancel</button>
               <button
