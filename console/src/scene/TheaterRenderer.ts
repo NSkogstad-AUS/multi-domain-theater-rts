@@ -1,6 +1,24 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import {
+  CONTOUR_STYLES,
+  CONTOUR_RENDER_ORDER,
+  contourBucket,
+} from "./ContourStyle";
 import { TerrainPyramid } from "./TerrainPyramid";
+import { HarbourLayer } from "./HarbourLayer";
+import { SeabedContours } from "./SeabedContours";
+import { siteHighlight } from "./SiteHighlight";
+import { ReferenceLabels } from "./ReferenceLabels";
+import {
+  AFFILIATION_NAMES,
+  affiliation,
+  localityKind,
+  siteCategory,
+  siteKind,
+} from "../simulation/RegionalPlaces";
+import { installationSymbol, threat, unitSymbol } from "./MilSymbol";
+import { DEFAULT_VIEW } from "../ui/interactions";
 import { MapStructures } from "./MapStructures";
 import { CameraNavigation, configureMapMouse } from "./CameraNavigation";
 import { CameraZoom } from "./CameraZoom";
@@ -207,6 +225,17 @@ export class TheaterRenderer {
     this.scene.add(new THREE.AmbientLight("#bcbcbc", 0.16));
     this.buildTerrain();
     this.buildWater();
+    if (terrain.metadata.id === "taiwan-strait") {
+      this.seabedContours = new SeabedContours(
+        terrain.metadata,
+        () => {
+          this.detailedTerrain?.setSeabedContours(false);
+          this.setOptions(this.options);
+        },
+        (material) => this.clipToBoundary(material),
+      );
+      this.scene.add(this.seabedContours.group);
+    }
     this.mapStructures = new MapStructures(
       this.terrain.metadata,
       () => this.invalidate(),
@@ -400,13 +429,15 @@ export class TheaterRenderer {
           g,
           this.clipToBoundary(
             new THREE.LineBasicMaterial({
-              color:
-                level === 0 ? "#e0e0e0" : level < 0 ? "#626262" : "#2a2a2a",
+              ...CONTOUR_STYLES[
+                contourBucket(level, m.minElevation, m.maxElevation)
+              ],
               transparent: true,
-              opacity: level === 0 ? 0.95 : level < 0 ? 0.2 : 0.15,
+              depthWrite: false,
             }),
           ),
         );
+        contour.renderOrder = CONTOUR_RENDER_ORDER;
         contour.userData.underwater = level < 0;
         contour.userData.coast = level === 0;
         this.contours.add(contour);
@@ -834,7 +865,8 @@ export class TheaterRenderer {
     for (const c of this.contours.children)
       c.visible =
         c.userData.coast ||
-        (options.contours && (!c.userData.underwater || options.bathymetry));
+        (options.contours &&
+          !(c.userData.underwater && this.seabedContours?.ready));
     this.rebuildRoutes();
     this.updateSelection();
     this.invalidate();
@@ -1177,6 +1209,11 @@ export class TheaterRenderer {
       this.host.clientHeight,
       now,
       this.cameraWasMoving && !moving,
+    );
+    this.seabedContours?.update(
+      this.camera,
+      this.controls.target,
+      this.host.clientHeight,
     );
     this.cameraWasMoving = moving;
     this.renderer.render(this.scene, this.camera);

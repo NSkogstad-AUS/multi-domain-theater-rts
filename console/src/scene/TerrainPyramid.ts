@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import {
+  CONTOUR_STYLES,
+  CONTOUR_RENDER_ORDER,
+  contourBucket,
+} from "./ContourStyle";
 import type { TerrainPyramid as Manifest } from "../simulation/types";
 
 type Tile = {
@@ -25,12 +30,17 @@ export class TerrainPyramid {
   private queued = new Set<string>();
   private lastUpdate = -Infinity;
   private contours = true;
-  private bathymetry = false;
+  private seabedContours = true;
   private disposed = false;
   private frustum = new THREE.Frustum();
   private matrix = new THREE.Matrix4();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private nextRetry = Infinity;
+  private lowland: Promise<{
+    mask: Uint8Array;
+    columns: number;
+    height: number;
+  } | null>;
 
   constructor(
     private manifest: Manifest,
@@ -44,29 +54,45 @@ export class TerrainPyramid {
         metalness: 0,
       }),
     );
-    this.lineMaterials = [
+    this.lineMaterials = CONTOUR_STYLES.map((style) =>
       clip(
         new THREE.LineBasicMaterial({
-          color: "#e0e0e0",
+          ...style,
           transparent: true,
-          opacity: 0.85,
+          depthWrite: false,
         }),
       ),
-      clip(
-        new THREE.LineBasicMaterial({
-          color: "#2a2a2a",
-          transparent: true,
-          opacity: 0.15,
-        }),
-      ),
-      clip(
-        new THREE.LineBasicMaterial({
-          color: "#626262",
-          transparent: true,
-          opacity: 0.2,
-        }),
-      ),
-    ];
+    );
+    // Optional display correction; a pack without it renders unchanged.
+    const lowlandUrl = /\/detail\/[^/]+$/.test(manifest.tileRoot)
+      ? manifest.tileRoot.replace(/\/detail\/[^/]+$/, "/lowland.json")
+      : null;
+    this.lowland = (
+      lowlandUrl
+        ? fetch(lowlandUrl, { signal: this.abort.signal })
+        : Promise.resolve(null)
+    )
+      .then((r) =>
+        r?.ok && !r.headers.get("content-type")?.includes("text/html")
+          ? r.json()
+          : null,
+      )
+      .then((data) => {
+        if (
+          data?.version !== 1 ||
+          data.sourceRevision !== manifest.revision ||
+          data.columns !== manifest.segments * 2 ** manifest.maxLevel + 1
+        )
+          return null;
+        const mask = new Uint8Array(data.columns * data.columns);
+        for (const i of data.indices) mask[i] = 1;
+        return {
+          mask,
+          columns: data.columns,
+          height: data.displayHeightMeters,
+        };
+      })
+      .catch(() => null);
     this.request(this.tile(0, 0, 0));
   }
 
@@ -212,7 +238,7 @@ export class TerrainPyramid {
         }
         colors.push(color.r, color.g, color.b);
       }
-    const lines: number[][] = [[], [], []];
+    const lines: number[][] = CONTOUR_STYLES.map(() => []);
     const levels = this.manifest.contourLevels ?? [
       0, 100, 200, 400, 600, 800, -100, -200, -300,
     ];
@@ -242,7 +268,13 @@ export class TerrainPyramid {
           );
         }
         if (crosses.length === 6)
-          lines[level === 0 ? 0 : level > 0 ? 1 : 2].push(...crosses);
+          lines[
+            contourBucket(
+              level,
+              this.manifest.minElevation,
+              this.manifest.maxElevation,
+            )
+          ].push(...crosses);
       }
     };
     for (let y = 0; y < n; y++)
@@ -301,23 +333,30 @@ export class TerrainPyramid {
       g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
       const line = new THREE.LineSegments(g, this.lineMaterials[index]);
       line.userData.contour = index;
+      line.renderOrder = CONTOUR_RENDER_ORDER;
       line.visible =
-        index === 0 || (this.contours && (index === 1 || this.bathymetry));
+        index === 0 ||
+        (this.contours && (this.seabedContours || ![2, 4].includes(index)));
       group.add(line);
     });
     return group;
   }
 
-  setOptions(contours: boolean, bathymetry: boolean) {
+  setOptions(contours: boolean, _bathymetry: boolean) {
     this.contours = contours;
-    this.bathymetry = bathymetry;
     for (const tile of this.tiles.values())
       for (const child of tile.view?.children ?? []) {
         const index = child.userData.contour;
         if (index !== undefined)
           child.visible =
-            index === 0 || (contours && (index === 1 || bathymetry));
+            index === 0 ||
+            (contours && (this.seabedContours || ![2, 4].includes(index)));
       }
+  }
+
+  setSeabedContours(visible: boolean) {
+    this.seabedContours = visible;
+    this.setOptions(this.contours, false);
   }
 
   update(

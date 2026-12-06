@@ -129,21 +129,132 @@ test("LOD keeps parent coverage until every replacement tile is ready", async ()
   }
 });
 
-test("regional relief retains legitimate zero elevations and builds configured mountain and deep-water contours", async () => {
+test("regional relief retains zero elevations and configured major land and seabed contours", async () => {
   const oldFetch = globalThis.fetch;
-  globalThis.fetch = (_url, options) => new Promise((_resolve,reject) =>
-    options.signal.addEventListener("abort",()=>reject(new DOMException("aborted","AbortError"))));
-  const pyramid = new TerrainPyramid({...manifest,zeroIsNoData:false, contourLevels:[-4000,-1000,0,1000,3000]},m=>m);
+  globalThis.fetch = (_url, options) =>
+    new Promise((_resolve, reject) =>
+      options.signal.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      ),
+    );
+  const pyramid = new TerrainPyramid(
+    {
+      ...manifest,
+      zeroIsNoData: false,
+      minElevation: -4000,
+      maxElevation: 4000,
+      contourLevels: [-4000, -1000, 0, 1000, 3000],
+    },
+    (m) => m,
+  );
   try {
-    const heights = Float32Array.from({length:81},(_,i)=> (i%9-4)*1000);
-    const view = pyramid.build(pyramid.tile(0,0,0),heights);
+    const heights = Float32Array.from(
+      { length: 81 },
+      (_, i) => ((i % 9) - 4) * 1000,
+    );
+    const view = pyramid.build(pyramid.tile(0, 0, 0), heights);
     const geometry = view.children[0].geometry;
-    assert.ok(Array.from(geometry.index.array).includes(4), "sea-zero samples remain real geometry");
-    assert.ok(view.children[2].geometry.attributes.position.count>0,"land contours exist");
-    assert.ok(view.children[3].geometry.attributes.position.count>0,"seabed contours exist");
-    for(const [child,allowed] of [[view.children[2],[1000.8,3000.8]], [view.children[3],[-3999.2,-999.2]]])
-      for(let i=0;i<child.geometry.attributes.position.count;i++)
-        assert.ok(allowed.some(h=>Math.abs(child.geometry.attributes.position.getY(i)-h)<.001));
-    for(const child of view.children) child.geometry.dispose();
-  } finally { pyramid.dispose();globalThis.fetch=oldFetch; }
+    assert.ok(
+      Array.from(geometry.index.array).includes(4),
+      "sea-zero samples remain real geometry",
+    );
+    for (const [buckets, allowed] of [
+      [
+        [1, 3],
+        [1000.8, 3000.8],
+      ],
+      [
+        [2, 4],
+        [-3999.2, -999.2],
+      ],
+    ]) {
+      const lines = view.children.filter((c) =>
+        buckets.includes(c.userData.contour),
+      );
+      assert.ok(
+        lines.reduce((n, c) => n + c.geometry.attributes.position.count, 0) > 0,
+        "configured contours exist",
+      );
+      for (const child of lines)
+        for (let i = 0; i < child.geometry.attributes.position.count; i++)
+          assert.ok(
+            allowed.some(
+              (h) =>
+                Math.abs(child.geometry.attributes.position.getY(i) - h) <
+                0.001,
+            ),
+          );
+    }
+    view.traverse((object) => object.geometry?.dispose());
+  } finally {
+    pyramid.dispose();
+    globalThis.fetch = oldFetch;
+  }
+});
+
+test("seabed contours remain visible through surface water and respect contour toggles and terrain occlusion", async () => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = (_url, options) =>
+    new Promise((_resolve, reject) =>
+      options.signal.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      ),
+    );
+  const pyramid = new TerrainPyramid(
+    {
+      ...manifest,
+      zeroIsNoData: false,
+      minElevation: -4000,
+      maxElevation: 4000,
+      contourLevels: [-4000, -1000, -500, 0, 500, 1000],
+    },
+    (m) => m,
+  );
+  try {
+    const heights = Float32Array.from(
+      { length: 81 },
+      (_, i) => ((i % 9) - 4) * 1000,
+    );
+    const tile = pyramid.tile(0, 0, 0);
+    tile.view = pyramid.build(tile, heights);
+    pyramid.setOptions(true, false);
+    const seabed = tile.view.children.filter((c) =>
+      [2, 4].includes(c.userData.contour),
+    );
+    assert.ok(
+      seabed.every((c) => c.visible),
+      "surface mode still shows depth contours",
+    );
+    assert.ok(
+      seabed.every(
+        (c) =>
+          c.renderOrder > 1 && c.material.depthTest && !c.material.depthWrite,
+      ),
+      "water cannot wash out the lines, while solid terrain can occlude them",
+    );
+    pyramid.setOptions(false, true);
+    assert.ok(
+      tile.view.children
+        .filter(
+          (c) => c.userData.contour !== undefined && c.userData.contour !== 0,
+        )
+        .every((c) => !c.visible),
+    );
+    assert.equal(
+      tile.view.children.find((c) => c.userData.contour === 0).visible,
+      true,
+      "shoreline remains visible",
+    );
+    pyramid.setOptions(true, true);
+    assert.ok(seabed.every((c) => c.visible));
+    assert.ok(
+      seabed.find((c) => c.userData.contour === 4).material.opacity >
+        seabed.find((c) => c.userData.contour === 2).material.opacity,
+      "major depth contours are emphasized",
+    );
+  } finally {
+    pyramid.dispose();
+    globalThis.fetch = oldFetch;
+  }
+});
 });
