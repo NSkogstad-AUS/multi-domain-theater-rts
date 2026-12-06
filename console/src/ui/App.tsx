@@ -8,7 +8,6 @@ import {
   Compass,
   Crosshair,
   Download,
-  Expand,
   Eye,
   FileUp,
   FolderOpen,
@@ -318,8 +317,14 @@ export function App() {
       case "topDown":
         renderer.current?.topDown();
         break;
+      case "mapOnly":
+        setMapOnly((v) => !v);
+        break;
       case "labels":
         toggle("labels");
+        break;
+      case "placeLabels":
+        toggle("placeLabels");
         break;
       case "routes":
         toggle("routes");
@@ -382,28 +387,24 @@ export function App() {
 
   return (
     <div
-      className={`app ${asset || place || adding ? "has-inspector" : ""} ${rosterOpen || libraryOpen ? "" : "roster-collapsed"}`}
+      className={`app ${asset || place || adding ? "has-inspector" : ""} ${rosterOpen || libraryOpen ? "" : "roster-collapsed"} ${mapOnly ? "map-only" : ""}`}
     >
-      <header className="app-bar">
-        <a className="brand" href="/">
-          <Box size={20} strokeWidth={1.4} />
-          <strong>THEATER</strong>
-          <span>Multi-domain simulation</span>
-        </a>
-        <div className="app-bar-right">
-          <span className="prototype-label">LOCAL EXERCISE</span>
+      <header className="transport-bar">
+        <div className="bar-start">
+          <a className="brand" href="/">
+            <Box size={14} strokeWidth={1.4} />
+            <strong>THEATER</strong>
+          </a>
           <button
-            className="icon-button help-trigger"
-            title="Controls and shortcuts (?)"
-            aria-label="Controls and shortcuts"
-            aria-expanded={helpOpen}
-            onClick={() => setHelpOpen(!helpOpen)}
+            className={`scenario-button ${libraryOpen ? "active" : ""}`}
+            onClick={() => setLibraryOpen(!libraryOpen)}
+            title="Load, import or export a scenario"
           >
-            <CircleHelp size={16} />
+            <FolderOpen size={14} />
+            <span>{world?.scenario.name ?? "Scenario library"}</span>
+            <ChevronDown size={13} />
           </button>
         </div>
-      </header>
-      <div className="transport-bar">
         <div className="playback-controls">
           <button
             className={`run-button ${world?.running ? "running" : ""}`}
@@ -453,16 +454,14 @@ export function App() {
             ))}
           </div>
           <span className="toolbar-divider" />
-          <time className="sim-time">{formatTime(world?.time ?? 0)}</time>
+          <time
+            className="sim-time"
+            title="Elapsed simulation time · exercise clock (Zulu)"
+          >
+            T+{formatTime(world?.time ?? 0)}
+            <span>{elapsedClock}Z</span>
+          </time>
         </div>
-        <button
-          className={`scenario-button ${libraryOpen ? "active" : ""}`}
-          onClick={() => setLibraryOpen(!libraryOpen)}
-        >
-          <FolderOpen size={14} />
-          <span>{world?.scenario.name ?? "Scenario library"}</span>
-          <ChevronDown size={13} />
-        </button>
         <div className="transport-status">
           <button
             className={rosterOpen ? "active" : ""}
@@ -470,27 +469,58 @@ export function App() {
             title="Toggle asset roster · / to search"
             aria-expanded={rosterOpen}
           >
-            <Layers size={12} />
+            <Users size={12} />
             Assets {world?.assets.length ?? 0}
           </button>
-          <span className={`link-dot ${connected && !stale ? "live" : ""}`} />
-          <span>
-            {!connected
-              ? "Reconnecting"
-              : !world
-                ? "Waiting for engine"
-                : stale
-                  ? "Stale world data"
-                  : world.replay
-                    ? "Recorded replay"
-                    : "Engine connected"}
+          <button
+            className={mapOnly ? "active" : ""}
+            aria-pressed={mapOnly}
+            onClick={() => setMapOnly(!mapOnly)}
+            title="Hide panels and show only the map (M)"
+          >
+            {mapOnly ? <PanelsTopLeft size={13} /> : <Fullscreen size={13} />}
+            {mapOnly ? "Show panels" : "Map only"}
+          </button>
+          <button
+            className={`layers-trigger ${layersOpen ? "active" : ""}`}
+            aria-expanded={layersOpen}
+            onClick={() => setLayersOpen(!layersOpen)}
+            title="Choose what the map shows"
+          >
+            <Layers size={12} />
+            Layers
+          </button>
+          <span
+            className="link-state"
+            title={`${connected ? "Rust engine" : "Gateway offline"} · 50 Hz fixed step · ${fps} FPS`}
+          >
+            <span className={`link-dot ${connected && !stale ? "live" : ""}`} />
+            <span className="link-text">
+              {!connected
+                ? "Reconnecting"
+                : !world
+                  ? "Waiting for engine"
+                  : stale
+                    ? "Stale world data"
+                    : world.replay
+                      ? "Recorded replay"
+                      : "Engine connected"}
+            </span>
           </span>
-          <span className="utc-clock">{elapsedClock} Z</span>
+          <button
+            className="icon-button help-trigger"
+            title="Controls and shortcuts (?)"
+            aria-label="Controls and shortcuts"
+            aria-expanded={helpOpen}
+            onClick={() => setHelpOpen(!helpOpen)}
+          >
+            <CircleHelp size={14} />
+          </button>
         </div>
-      </div>
-      {(error || terrainError || sceneError) && (
+      </header>
+      {(error || terrainError || sceneError || placesError) && (
         <div className="error-banner" role="alert">
-          <span>{error || terrainError || sceneError}</span>
+          <span>{error || terrainError || sceneError || placesError}</span>
           <button
             className="icon-button"
             title="Dismiss error"
@@ -787,50 +817,11 @@ export function App() {
           )}
         </aside>
         <main className="theater-main">
-          <div className="scene-toolbar">
-            <div>
-              <h1>{world?.scenario.name ?? "Loading theater"}</h1>
-              <span>
-                {world?.terrain.name ?? "Local terrain pack"}{" "}
-                <span className="subtle-separator">/</span>{" "}
-                {world ? (world.terrain.widthMeters / 1000).toFixed(1) : "—"} km
-                theater
-              </span>
-            </div>
-            <div className="scene-tools">
-              <button
-                className={options.bathymetry ? "active" : ""}
-                onClick={() => toggle("bathymetry")}
-                title="Seabed cutaway (B). Hatched water marks unknown depths."
-                aria-pressed={options.bathymetry}
-              >
-                <DomainIcon domain="subsurface" size={14} />
-                <span>Subsurface</span>
-              </button>
-              <button
-                className={`layers-trigger ${layersOpen ? "active" : ""}`}
-                aria-expanded={layersOpen}
-                onClick={() => setLayersOpen(!layersOpen)}
-              >
-                <Layers size={14} />
-                <span>Layers</span>
-              </button>
-              <button
-                className="center-camera-button"
-                title="Release the asset anchor and center the whole theater (H)"
-                aria-label="Center theater (H)"
-                onClick={centerTheater}
-              >
-                <Expand size={15} />
-                <span>Center theater</span>
-              </button>
-            </div>
-          </div>
           <div className="scene-container">
             {terrain && world ? (
               <SceneView
                 terrain={terrain}
-                world={world}
+                world={displayWorld!}
                 selected={selected}
                 selectedPlace={selectedPlace}
                 options={options}
@@ -865,6 +856,11 @@ export function App() {
                 <span />
                 {world?.running ? "RUNNING" : "PAUSED"}
               </span>
+              {following && (asset || place) && (
+                <span className="anchor-state">
+                  ANCHORED · {(asset || place)!.name}
+                </span>
+              )}
               <span>
                 {options.bathymetry ? "SUBSURFACE VIEW" : "PERSPECTIVE VIEW"}
               </span>
@@ -892,6 +888,15 @@ export function App() {
                 <Minus size={16} />
               </button>
               <span />
+              <button
+                className={options.bathymetry ? "active" : ""}
+                title="Seabed cutaway (B). Hatched water marks unknown depths."
+                aria-label="Seabed cutaway"
+                aria-pressed={options.bathymetry}
+                onClick={() => toggle("bathymetry")}
+              >
+                <DomainIcon domain="subsurface" size={15} />
+              </button>
               <button
                 title="Top-down view (T)"
                 aria-label="Top-down view"
@@ -1073,36 +1078,6 @@ export function App() {
                 <span>Click to inspect · Double-click to anchor & orbit</span>
               </div>
             )}
-            {selected && asset && (
-              <div
-                className="selection-chip"
-                style={
-                  { "--team": TEAM_COLORS[asset.team] } as React.CSSProperties
-                }
-              >
-                <DomainIcon domain={asset.domain} size={14} />
-                <strong>{asset.name}</strong>
-                <button onClick={focus}>
-                  <Crosshair size={12} />
-                  Focus <kbd>F</kbd>
-                </button>
-                {following && (
-                  <button
-                    onClick={centerTheater}
-                    title="Release the asset anchor and center the theater (H)"
-                  >
-                    Center <kbd>H</kbd>
-                  </button>
-                )}
-                <button
-                  className="icon-button"
-                  title="Clear selection"
-                  onClick={clearSelection}
-                >
-                  <X size={12} />
-                </button>
-              </div>
-            )}
           </div>
           <div className={`event-dock ${eventsOpen ? "expanded" : ""}`}>
             <button
@@ -1261,25 +1236,6 @@ export function App() {
           )}
         </aside>
       </div>
-      <footer className="status-bar">
-        <span className="engine-status">
-          <span className={`link-dot ${connected && !stale ? "live" : ""}`} />
-          {connected ? "RUST ENGINE" : "GATEWAY OFFLINE"}
-          <span className="status-separator">/</span>50 Hz fixed step
-        </span>
-        <span className="footer-help">
-          {following && (asset || place)
-            ? `ANCHORED TO ${(asset || place)!.name}`
-            : world?.running
-              ? "RUNNING"
-              : "PAUSED"}
-        </span>
-        <span>
-          {fps} FPS <span className="status-separator">/</span>{" "}
-          {world?.assets.length ?? 0} assets{" "}
-          <span className="status-separator">/</span> Local ENU · metres
-        </span>
-      </footer>
       {helpOpen && (
         <div
           className="help-panel"
@@ -1396,9 +1352,21 @@ export function App() {
               </dd>
             </div>
             <div>
-              <dt>Toggle labels</dt>
+              <dt>Toggle asset labels</dt>
               <dd>
                 <kbd>L</kbd>
+              </dd>
+            </div>
+            <div>
+              <dt>Map only (hide panels)</dt>
+              <dd>
+                <kbd>M</kbd>
+              </dd>
+            </div>
+            <div>
+              <dt>Toggle place names</dt>
+              <dd>
+                <kbd>Shift</kbd> + <kbd>L</kbd>
               </dd>
             </div>
             <div>
