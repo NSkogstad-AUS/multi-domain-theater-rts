@@ -44,7 +44,8 @@ type Visual = {
   detail: HTMLElement;
   stem: THREE.Line;
   trail: THREE.Line;
-  points: THREE.Vector3[];
+  /** Trail samples written so far (ring of TRAIL_POINTS, newest last). */
+  trailCount: number;
   lastTime: number;
 };
 const markerIcons: Record<Domain, string> = {
@@ -67,6 +68,7 @@ function disposeObject(object: THREE.Object3D) {
   });
   object.removeFromParent();
 }
+const TRAIL_POINTS = 600;
 function line(points: THREE.Vector3[], color: string, opacity = 1) {
   return new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(points),
@@ -136,6 +138,7 @@ export class TheaterRenderer {
   private lastRun = "";
   private lastScenario = "";
   private lastSequence = -1;
+  private routesFor: string | undefined;
   private lastFrame = performance.now();
   private frames = 0;
   private statsAt = performance.now();
@@ -621,13 +624,21 @@ export class TheaterRenderer {
       this.onActivate(a.id);
     });
     this.overlay.appendChild(label);
+    // Stem and trail buffers are updated in place on every world frame.
     const stem = line(
       [new THREE.Vector3(), new THREE.Vector3()],
       TEAM_COLORS[a.team],
       0.6,
     );
+    stem.frustumCulled = false;
     this.scene.add(stem);
     const trail = line([], TEAM_COLORS[a.team], 0.25);
+    trail.geometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3),
+    );
+    trail.geometry.setDrawRange(0, 0);
+    trail.frustumCulled = false;
     this.scene.add(trail);
     return {
       root,
@@ -636,13 +647,16 @@ export class TheaterRenderer {
       detail,
       stem,
       trail,
-      points: [],
+      trailCount: 0,
       lastTime: -1,
     };
   }
 
   setWorld(world: World) {
     this.world = world;
+    this.catalogueLabels?.setPlaces(world.scenario.labels ?? []);
+    this.updateThreats(world.scenario.labels ?? []);
+    this.invalidate();
     if (document.visibilityState !== "visible") return;
     if (world.run_id !== this.lastRun) {
       this.navigation.clear();
@@ -687,7 +701,8 @@ export class TheaterRenderer {
       }
       v.root.position.copy(this.toScene(a.position));
       v.root.rotation.y = (-a.heading * Math.PI) / 180;
-      v.detail.textContent = `${a.domain === "subsurface" ? `${Math.abs(a.position[2]).toFixed(0)} m DEPTH` : `${Math.max(0, a.position[2]).toFixed(0)} m`} · ${(a.speed * 1.94384).toFixed(0)} kn`;
+      const detail = `${a.domain === "subsurface" ? `${Math.abs(a.position[2]).toFixed(0)} m DEPTH` : `${Math.max(0, a.position[2]).toFixed(0)} m`} · ${(a.speed * 1.94384).toFixed(0)} kn`;
+      if (v.detail.textContent !== detail) v.detail.textContent = detail;
       const floor =
         a.domain === "air"
           ? Math.max(
@@ -695,22 +710,30 @@ export class TheaterRenderer {
               sampleTerrain(this.terrain, a.position[0], a.position[1]),
             )
           : 0;
-      const stemGeometry = new THREE.BufferGeometry().setFromPoints([
-        this.toScene([a.position[0], a.position[1], floor]),
-        v.root.position,
-      ]);
-      v.stem.geometry.dispose();
-      v.stem.geometry = stemGeometry;
+      const base = this.toScene([a.position[0], a.position[1], floor]);
+      const stem = v.stem.geometry.attributes.position as THREE.BufferAttribute;
+      stem.setXYZ(0, base.x, base.y, base.z);
+      stem.setXYZ(1, v.root.position.x, v.root.position.y, v.root.position.z);
+      stem.needsUpdate = true;
       if (world.time - v.lastTime >= 1) {
-        v.points.push(v.root.position.clone());
-        if (v.points.length > 600) v.points.shift();
-        const g = new THREE.BufferGeometry().setFromPoints(v.points);
-        v.trail.geometry.dispose();
-        v.trail.geometry = g;
+        const trail = v.trail.geometry.attributes
+          .position as THREE.BufferAttribute;
+        const buffer = trail.array as Float32Array;
+        if (v.trailCount === TRAIL_POINTS) buffer.copyWithin(0, 3);
+        else v.trailCount++;
+        const { x, y, z } = v.root.position;
+        trail.setXYZ(v.trailCount - 1, x, y, z);
+        trail.needsUpdate = true;
+        v.trail.geometry.setDrawRange(0, v.trailCount);
         v.lastTime = world.time;
       }
     }
-    this.rebuildRoutes();
+    this.harbourLayer?.setState(world.harbour);
+    // Motion frames keep static_id: routes cannot have changed.
+    if (!world.static_id || world.static_id !== this.routesFor) {
+      this.routesFor = world.static_id;
+      this.rebuildRoutes();
+    }
     this.updateSelection();
     this.water.material.uniforms.uTime.value = world.time;
     this.invalidate();
