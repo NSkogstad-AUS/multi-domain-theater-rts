@@ -1,0 +1,48 @@
+{
+  "id": "lofoten",
+  "name": "Lofoten archipelago",
+  "width": 2048,
+  "height": 2048,
+  "widthMeters": 29062.181,
+  "heightMeters": 29062.181,
+  "center": {
+    "latitude": 68.2042121888185,
+    "longitude": 14.4140625
+  },
+  "heightfield": "/terrains/lofoten/elevation.f32",
+  "encoding": "float32-little-endian",
+  "minElevation": -398.0199890136719,
+  "maxElevation": 941.191162109375,
+  "sampleSpacingMeters": 14.2,
+  "source": "Kartverket NHM national laser DTM; retained GeoTIFF exports in land-source/",
+  "sourceUrls": [
+    "https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage"
+  ],
+  "accessed": "2026-12-06",
+  "bathymetry": "Kartverket public 50 m seabed DTM; nearest-neighbour reprojection, no smoothing or generated infill. Zero marks missing coverage.",
+  "projection": "Local equirectangular approximation of a Web Mercator tile mosaic; east/north/up, metres.",
+  "landHeightfield": "/terrains/lofoten/land.f32",
+  "attributionShort": "Terrain \u00a9 Kartverket",
+  "bathymetrySource": {
+    "requestUrl": "https://wms.geonorge.no/skwms1/wms.dtm2?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=bathymetry50m&CRS=EPSG%3A25833&RESPONSE_CRS=EPSG%3A25833&BBOX=460800%2C7550950%2C490450%2C7580550&RESX=50&RESY=50&FORMAT=AAIGRID&INTERPOLATION=nearest",
+    "accessed": "2026-12-06",
+    "sha256": "4fde4628dc34eb6d36782b52273798a8ebc780994ba83c656362e8f7b6b66d2c",
+    "crs": "EPSG:25833",
+    "verticalDatum": "Chart datum (sjokartnull); no tidal datum conversion",
+    "resolutionMeters": 50,
+    "resampling": "nearest neighbour; no filters or infill"
+  },
+  "bathymetryResolutionMeters": 50,
+  "bathymetryCoveragePercent": 82.42,
+  "coverageSamples": {
+    "land": 1579753,
+    "bathymetry": 2154919,
+    "unknown": 459632
+  },
+  "zeroIsNoData": true,
+  "verticalReference": "Land: NN2000. Seabed: chart datum. Static sea at zero; no tide or vertical datum conversion.",
+  "detailManifest": "/terrains/lofoten/detail/manifest.json",
+  "detailRevision": "f2e6e80668f42898",
+  "landDetailSpacingMeters": 3.5476295166015626,
+  "landSourceReceipt": "/terrains/lofoten/land-source/receipt.json"
+}
