@@ -1,0 +1,142 @@
+# Extending Theater
+
+Content is deliberately separate from the engine, transport and renderer. A typical addition is a JSON file, followed by **Scenario menu → Reload content files**. Invalid content leaves the active simulation intact and reports an error.
+
+## Add a platform type
+
+Copy a file in `content/assets/`, give it a unique lowercase hyphenated ID, and edit its parameters:
+
+```json
+{
+  "id": "coastal-observer",
+  "name": "Coastal observation UAV",
+  "domain": "air",
+  "dimensions": [8, 15, 3],
+  "maxSpeed": 60,
+  "cruiseSpeed": 35,
+  "acceleration": 4,
+  "turnRate": 15,
+  "climbRate": 8,
+  "clearance": 100,
+  "endurance": 21600,
+  "sensorRange": 4000,
+  "description": "Fictional observation platform for coastal exercises."
+}
+```
+
+Domains are `air`, `surface`, `subsurface` and `ground`. Distances and dimensions are metres; speeds are m/s; turn rates are degrees/s; climb rates are m/s; endurance is simulated seconds at the current simplified consumption rate. The dimension order is length, width, height. Affiliation and callsign belong to scenario instances, not platform definitions.
+
+Platforms use a domain-specific tactical SVG symbol at every zoom level. No model or geometry file is required. To change symbols, edit `markerIcons` in `console/src/scene/TheaterRenderer.ts`. Dimensions describe the platform; they do not scale the screen-space symbol. Selection, focus and follow operate on its physical position.
+
+`sensorRange` currently controls only the optional coverage circle. Adding an actual sensor model belongs in a simulation system, with explicit state and testable behavior.
+
+## Add a scenario
+
+Copy `content/scenarios/coastal-watch.json`, or export the current world from the scenario menu. Keep `schemaVersion: 1`, choose a unique lowercase hyphenated ID, and reference an installed terrain pack:
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "my-exercise",
+  "name": "My coastal exercise",
+  "subtitle": "A small starting scenario",
+  "description": "One observation aircraft and a support vessel.",
+  "terrain": "lofoten",
+  "startTimeUTC": "2026-06-01T06:00:00Z",
+  "assets": [
+    {
+      "id": "A-001",
+      "name": "OBSERVER 01",
+      "type": "coastal-observer",
+      "team": "blue",
+      "position": [0, -5000, 1800],
+      "heading": 90,
+      "speed": 35,
+      "loop": true,
+      "route": [[3000, -5000, 1800], [3000, -8000, 1800], [0, -5000, 1800]]
+    },
+    {
+      "id": "S-001",
+      "name": "SUPPORT 01",
+      "type": "support-vessel",
+      "team": "blue",
+      "position": [0, -7000, 0],
+      "route": []
+    }
+  ]
+}
+```
+
+Install the preceding platform example before loading this scenario. `team` is `blue` (friendly), `red` (opposing) or `neutral`. Instance IDs must be unique and use letters, digits, underscores or hyphens. Callsigns are display text. An empty route holds position; a non-looping route stops at its final horizontal and vertical arrival tolerances. Starting locations must satisfy the asset's domain and clearance constraints.
+
+Optional `labels` are `{name, position}` entries. Optional visual `features` are `{name, kind, points}` polylines; current examples use `kind: "road"` for authored exercise tracks. These are visual annotations, not real road data or movement constraints.
+
+An optional `camera` has `position` and `target` vectors in **Three.js render coordinates [east, up, south]**, rather than scenario ENU. One render unit equals one metre on every axis. Omit camera settings to use the default overview.
+
+Importing JSON from the UI creates an in-memory scenario. Export or copy it into `content/scenarios/` to keep it. Reloading a saved scenario or restarting restores its initial definition. Exported scenarios retain current coordinates and routes but reset runtime state when loaded.
+
+## Content limits
+
+- Up to 250 assets, 500 waypoints per asset and 4,000 waypoints in total.
+- Scenario JSON up to 400 KB, complete platform library up to 200 KB.
+- Up to 100 labels and 100 visual features; each feature has at most 500 points.
+- Terrain grids from 2 × 2 to 2,048 × 2,048; finite float32 elevations.
+- WebSocket messages and simulator output frames are bounded to 2 MB. Aggregate content limits keep valid frames below that budget. The engine separately checks asset and waypoint limits for rapid live edits.
+
+The UI supports up to 250 assets; practical rendering performance depends on terrain complexity, marker count and the host GPU.
+
+## Add terrain
+
+Create `content/terrains/<id>/metadata.json` and `elevation.f32`. The ID must match the folder. Use the existing pack as a metadata example. Required metadata includes `id`, `name`, `width`, `height`, `widthMeters`, `heightMeters`, `sampleSpacingMeters`, `center.latitude`, `center.longitude`, `heightfield`, `source` and `bathymetry`.
+
+`heightfield` must be `/terrains/<id>/elevation.f32`. Samples are row-major little-endian float32 metres relative to the pack's declared vertical reference: row zero is north; column zero is west. The whole grid spans the supplied physical width/height. Sea cells must be negative and deep enough for platform clearance. Land values are positive. Keep provenance and source licensing in the pack.
+
+For sourced seabed, retain the native grid, horizontal CRS, vertical datum, acquisition date and download request. `tools/import_bathymetry.py` demonstrates reprojecting the public Kartverket 50 m grid without smoothing or procedural infill. The 14.2 m combined grid does not imply 14.2 m bathymetric detail. Use `bathymetryResolutionMeters`, `bathymetryCoveragePercent` and `verticalReference` to expose these limits in the console.
+
+Set `zeroIsNoData: true` to reserve zero for missing coverage. Such cells are omitted from the terrain mesh and block waterborne assets. Sampling is conservative: any interpolation cell touching no-data returns zero, so it cannot turn a hole into a fictitious slope. Do not fabricate depths to fill survey gaps. The Lofoten pack retains chart-datum depths with no tide correction; land and seabed are not transformed to one surveyed vertical datum.
+
+The gateway calculates a revision hash from metadata and heightfield bytes. The engine publishes the metadata belonging to its loaded generation; the browser fetches the revision URL and rebuilds its mesh. Restarting a scenario reuses its loaded terrain; select **Reload content files** after editing a pack.
+
+For close-up detail, use `tools/import_detail_terrain.py` as a pyramid importer example. It retains Kartverket laser-DTM GeoTIFF exports and builds seven local levels at 3.55 m finest spacing. The physics grid remains bounded at 2,048 samples per side. `detailManifest` points to `detail/manifest.json`; `detailRevision` identifies its immutable tile directory. The manifest defines `version: 1`, `segments`, `maxLevel`, extent, min/max elevation, and `tileRoot`. Each tile is `(segments + 1)²` little-endian float32 samples at `<tileRoot>/<level>/<x>-<y>.f32`, with shared border samples. Use a new revision when source data changes.
+
+`scene/TerrainPyramid.ts` refines according to projected cell size, keeps parents visible until every replacement child is ready, bounds active geometry/cache size, and aborts loads on disposal. Missing-data triangles are omitted independently. Border skirts conceal LOD cracks without changing top-surface heights. Contours use the same tile geometry. Do not use interpolated subdivisions or displacement noise as a substitute for a finer elevation source.
+
+The coordinate conversion is local and approximate; it does not model Earth curvature or geodesic navigation. The circular display boundary is inscribed in the terrain extent, using half its shorter dimension as radius. Relief and contours are clipped to that same boundary; water, grid and rim use the same radius. The source heightfield and physical coordinates remain unchanged. Keep scenario assets and routes inside this visible disk. Adapt the renderer for much larger geographic theaters.
+
+## Add a system
+
+The C++ `World` owns typed `Entity` state and a named system registry. It advances every registered system with `dt = 0.02` seconds. Rates perform additional fixed steps; camera frames and network delivery do not drive physics.
+
+For example, add a C++ system function in its own file and register it in `World::World()`:
+
+```cpp
+registerSystem("my-system", [](World& world, double dt) {
+    for (auto& entity : world.entities) {
+        // Update explicitly owned state using dt and world terrain/state.
+    }
+});
+```
+
+The current registry is ordered by system name. If systems depend on one another, choose explicit ordered names or replace the map with a scheduled dependency list and test the ordering. Keep changes to unrelated state out of each system. Add source files to the `theater_sim` target in CMakeLists.txt.
+
+Add state fields to `Entity` and its JSON serialization in `world.cpp`. Mirror the wire type in `console/src/simulation/types.ts`, then add an inspector or layer that reads it. The renderer does not own simulation decisions.
+
+For a command: validate it in `bridge/theater_server.py`, implement it in `World::command`, and add a regression test against the real binary or gateway. An `ack` means gateway acceptance/delivery; world frames remain authoritative for the result. C++ errors are sent to the client as errors.
+
+## Presentation
+
+The user's tactical reference is pinned. `reference.css` is the authoritative achromatic skin over the layout in `styles.css`; renderer terrain, water colors and domain symbols live in `TheaterRenderer.ts`, affiliation colors in `simulation/types.ts`. Preserve the grayscale land and charcoal ocean when adding features. Use color to encode asset affiliation and state.
+
+The scene displays physical coordinates at 1:1 vertical scale: one metre up is the same distance as one metre east or north. Preserve source elevations and depths without artificial height multipliers. Asset symbols retain their screen size while zooming. Vehicle meshes are deliberately absent.
+
+## Validate an addition
+
+```sh
+cmake --build build
+uv run python -m unittest discover -s tests -v
+npm test --prefix console
+npm run build --prefix console
+npm run format:check --prefix console
+```
+
+Then reload content, load the exercise paused, inspect the new asset, focus/follow it, run and pause, and export/re-import the scenario. Test malformed input and domain boundary behavior when adding new parameters.
