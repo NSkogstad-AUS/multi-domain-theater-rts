@@ -1161,22 +1161,39 @@ button.place-label {
   cursor: pointer;
   line-height: 1.2;
 }
-button.place-label:hover,
-button.place-label:focus-visible {
+button.place-label:hover:not(:disabled),
+button.place-label:focus-visible,
+button.place-label.site-active {
   color: #eee;
   background: #111e;
   outline: 1px solid #999;
   z-index: 3;
 }
 .reference-site {
-  color: #c4c4c4;
-  letter-spacing: 0.03em;
+  color: #b9b9b9;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-shadow: 0 1px 1px #000;
 }
-.reference-site .reference-symbol {
-  font-size: 14px;
+.reference-site .reference-symbol svg {
+  filter: drop-shadow(0 1px 1px #000);
+}
+button.reference-site.affiliation-friend {
+  color: var(--blue);
+}
+button.reference-site.affiliation-hostile {
+  color: #e2523f;
+}
+button.reference-site.affiliation-neutral {
+  color: var(--green);
 }
 .reference-site.symbol-only .reference-name {
   display: none;
+}
+
+button.place-label.symbol-only:is(:hover, :focus-visible, .site-active)
+  .reference-name {
+  display: inline;
 }
 .reference-coordinate {
   color: #ddd;
@@ -1234,7 +1251,20 @@ button.geographic-label {
     0 1px 2px #000;
 }
 
-/* A hovered or selected facility shows its mapped boundary instead of its title. */
-.place-label.site-active > * {
-  visibility: hidden;
+button.place-label.locality-label {
+  color: #b5b5b5;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+button.place-label .reference-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reference-list-note {
+  color: #999;
+  font-size: 12px;
+  padding: 8px 12px;
+}
+
 }

@@ -768,7 +768,11 @@ export class TheaterRenderer {
         const polygons = site.polygons
           .filter((poly: unknown) => Array.isArray(poly) && isRing(poly[0]))
           .map((poly: unknown[]) => poly.filter(isRing));
-        if (polygons.length) this.siteOutlines.set(site.name, polygons);
+        if (polygons.length)
+          this.siteOutlines.set(
+            typeof site.id === "string" ? site.id : site.name,
+            polygons,
+          );
       }
       this.updateSiteHighlight();
     } catch {
@@ -788,63 +792,20 @@ export class TheaterRenderer {
         (i): i is number => i !== null,
       ),
     );
-    // Hover swaps the label for the boundary; a selection keeps its label.
+    // Highlight the footprint while retaining a readable, clickable label.
     this.placeLabels.forEach((el, i) =>
-      el.classList.toggle(
-        "site-active",
-        i === this.hoveredPlace && this.siteOutlines.has(labels[i]?.name ?? ""),
-      ),
+      el.classList.toggle("site-active", active.has(i)),
     );
+    this.catalogueLabels?.setActive(this.hoveredPlace, this.selectedPlace);
     for (const index of active) {
-      const polygons = this.siteOutlines.get(labels[index]?.name ?? "");
+      const place = labels[index];
+      const polygons = this.siteOutlines.get(place?.id ?? place?.name ?? "");
       if (!polygons) continue;
-      const fillMaterial = new THREE.MeshBasicMaterial({
-        color: "#ffffff",
-        transparent: true,
-        opacity: 0.14,
-        depthTest: false,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const edgeMaterial = new THREE.LineBasicMaterial({
-        color: "#ffffff",
-        transparent: true,
-        opacity: 0.95,
-        depthTest: false,
-      });
-      const point = ([x, y]: [number, number]) =>
-        this.toScene([
-          x,
-          y,
-          Math.max(0, sampleTerrain(this.terrain, x, y)) + 4,
-        ]);
-      for (const [outerRing, ...holeRings] of polygons) {
-        // ShapeUtils expects a clockwise outer ring and counter-clockwise holes.
-        const outer = outerRing.map(([x, y]) => new THREE.Vector2(x, y));
-        if (!THREE.ShapeUtils.isClockWise(outer)) outer.reverse();
-        const holes = holeRings.map((ring) => {
-          const hole = ring.map(([x, y]) => new THREE.Vector2(x, y));
-          if (THREE.ShapeUtils.isClockWise(hole)) hole.reverse();
-          return hole;
-        });
-        const vertices = [outer, ...holes].flat().map((v) => point([v.x, v.y]));
-        const geometry = new THREE.BufferGeometry().setFromPoints(vertices);
-        geometry.setIndex(
-          THREE.ShapeUtils.triangulateShape(outer, holes).flat(),
-        );
-        // Drawn over terrain and buildings so the whole facility reads at once.
-        const fill = new THREE.Mesh(geometry, fillMaterial);
-        fill.renderOrder = 20;
-        this.siteHighlight.add(fill);
-        for (const ring of [outerRing, ...holeRings]) {
-          const edge = new THREE.LineLoop(
-            new THREE.BufferGeometry().setFromPoints(ring.map(point)),
-            edgeMaterial,
-          );
-          edge.renderOrder = 21;
-          this.siteHighlight.add(edge);
-        }
-      }
+      this.siteHighlight.add(
+        siteHighlight(polygons, (east, north) =>
+          sampleTerrain(this.terrain, east, north),
+        ),
+      );
     }
     this.invalidate();
   }
