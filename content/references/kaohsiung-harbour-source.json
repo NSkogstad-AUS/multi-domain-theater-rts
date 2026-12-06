@@ -1,0 +1,16 @@
+{
+  "provider": "OpenStreetMap contributors / Geofabrik",
+  "sourceUrl": "https://download.geofabrik.de/asia/taiwan/taiwan-261205.osm.pbf",
+  "pbfSha256": "662cdfc08b07cb16aa504c58cdcefc481364c7b2edca4c7a34a8571ca40c09a8",
+  "derivedSourceSha256": "f547f80ea1a59bfe483fc359c993ba76784372051e1bed19f1c9ca4f0acda1c9",
+  "derivedSource": ".terrain-import/harbours/kaohsiung-osm.json",
+  "waterMethod": "Clipped mapped coastlines polygonized from an offshore water seed, unioned with mapped sea water; mapped pier and breakwater footprints excluded.",
+  "geometryLicense": "ODbL-1.0",
+  "licenseUrl": "https://www.openstreetmap.org/copyright",
+  "exerciseRoute": "Authored approach, 20 m shoreline inset, exercise berth and dwell time; not an official fairway or navigational clearance.",
+  "referenceSources": [
+    "https://kh.twport.com.tw/en/port/Articles?a=919",
+    "https://kh.twport.com.tw/en/port/Articles?a=922",
+    "https://en.wikipedia.org/wiki/Kaohsiung_Fisherman%27s_Wharf"
+  ]
+}

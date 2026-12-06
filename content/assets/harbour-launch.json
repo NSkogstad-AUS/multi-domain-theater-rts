@@ -1,0 +1,14 @@
+{
+  "id": "harbour-launch",
+  "name": "Harbour service launch",
+  "domain": "surface",
+  "maxSpeed": 6,
+  "cruiseSpeed": 3,
+  "acceleration": 0.5,
+  "turnRate": 20,
+  "clearance": 3,
+  "endurance": 28800,
+  "dimensions": [22, 6, 8],
+  "sensorRange": 500,
+  "description": "Fictional harbour service vessel. Harbour orders use an explicitly mapped 2D exercise lane; published depth references do not certify clearance."
+}
