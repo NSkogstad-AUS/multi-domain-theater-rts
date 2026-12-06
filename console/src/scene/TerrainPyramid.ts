@@ -18,6 +18,36 @@ type Tile = {
   lastUsed: number;
 };
 
+/**
+ * Lift below-zero samples the OSM coastline puts on land (dike-protected or
+ * reclaimed lowland) to `height`, so they render as land rather than sea.
+ * `mask` covers the finest level; coarser tiles hit every 2^k-th sample.
+ */
+export function applyLowland(
+  heights: Float32Array,
+  mask: Uint8Array,
+  columns: number,
+  tile: { level: number; x: number; y: number },
+  segments: number,
+  maxLevel: number,
+  height: number,
+) {
+  const step = 2 ** (maxLevel - tile.level),
+    side = segments + 1;
+  for (let y = 0; y <= segments; y++)
+    for (let x = 0; x <= segments; x++) {
+      const i = y * side + x;
+      if (
+        heights[i] < height &&
+        mask[
+          (tile.y * segments + y) * step * columns +
+            (tile.x * segments + x) * step
+        ]
+      )
+        heights[i] = height;
+    }
+}
+
 // A local quadtree keeps screen-space detail bounded. Parents remain visible
 // until every replacement child is ready, so a tile load never opens a hole.
 export class TerrainPyramid {
@@ -171,6 +201,18 @@ export class TerrainPyramid {
           const values = new Float32Array(bytes);
           if (values.some((v) => !Number.isFinite(v)))
             throw new Error(`Non-finite terrain tile ${key}`);
+          const lowland = await this.lowland;
+          if (this.disposed) return;
+          if (lowland)
+            applyLowland(
+              values,
+              lowland.mask,
+              lowland.columns,
+              tile,
+              this.manifest.segments,
+              this.manifest.maxLevel,
+              lowland.height,
+            );
           tile.view = this.build(tile, values);
           tile.view.visible = false;
           this.group.add(tile.view);

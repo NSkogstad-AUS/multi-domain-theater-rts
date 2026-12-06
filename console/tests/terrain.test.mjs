@@ -16,8 +16,16 @@ const threeUrl = new URL(
   "../node_modules/three/build/three.module.js",
   import.meta.url,
 ).href;
-const { TerrainPyramid } = await import(
-  `data:text/javascript;base64,${Buffer.from(code.replace('from "three"', `from ${JSON.stringify(threeUrl)}`)).toString("base64")}`
+const styleSource = await readFile(
+  new URL("../src/scene/ContourStyle.ts", import.meta.url),
+  "utf8",
+);
+const styleCode = (
+  await transformWithEsbuild(styleSource, "ContourStyle.ts", { loader: "ts" })
+).code;
+const styleUrl = `data:text/javascript;base64,${Buffer.from(styleCode).toString("base64")}`;
+const { TerrainPyramid, applyLowland } = await import(
+  `data:text/javascript;base64,${Buffer.from(code.replace('from "three"', `from ${JSON.stringify(threeUrl)}`).replace('from "./ContourStyle"', `from ${JSON.stringify(styleUrl)}`)).toString("base64")}`
 );
 const manifest = {
   version: 1,
@@ -82,14 +90,16 @@ test("LOD keeps parent coverage until every replacement tile is ready", async ()
     pending = new Map();
   const bytes = new Float32Array(81).fill(10).buffer;
   globalThis.fetch = (url, options) =>
-    url === "/test/0/0-0.f32"
-      ? Promise.resolve(new Response(bytes.slice(0)))
-      : new Promise((resolve, reject) => {
-          pending.set(url, resolve);
-          options.signal.addEventListener("abort", () =>
-            reject(new DOMException("aborted", "AbortError")),
-          );
-        });
+    url.endsWith("/lowland.json")
+      ? Promise.resolve(new Response(null, { status: 404 }))
+      : url === "/test/0/0-0.f32"
+        ? Promise.resolve(new Response(bytes.slice(0)))
+        : new Promise((resolve, reject) => {
+            pending.set(url, resolve);
+            options.signal.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            );
+          });
   const pyramid = new TerrainPyramid(manifest, (m) => m);
   try {
     await flush();
@@ -257,4 +267,23 @@ test("seabed contours remain visible through surface water and respect contour t
     globalThis.fetch = oldFetch;
   }
 });
+
+test("lowland mask lifts only marked below-zero samples, at every LOD", () => {
+  // 2 levels of 2-segment tiles: finest grid is 2*2^1+1 = 5 columns.
+  const columns = 5,
+    mask = new Uint8Array(columns * columns);
+  mask[2 * columns + 2] = 1; // centre sample
+  mask[4 * columns + 3] = 1; // finest-only sample
+  const fine = new Float32Array(9).fill(-3);
+  applyLowland(fine, mask, columns, { level: 1, x: 1, y: 1 }, 2, 1, 2);
+  // Tile (1,1) starts at finest (2,2): its corner is the marked centre.
+  assert.deepEqual([...fine], [2, -3, -3, -3, -3, -3, -3, 2, -3]);
+  const coarse = new Float32Array(9).fill(-3);
+  coarse[4] = 50; // land stays untouched
+  applyLowland(coarse, mask, columns, { level: 0, x: 0, y: 0 }, 2, 1, 2);
+  assert.deepEqual([...coarse], [-3, -3, -3, -3, 50, -3, -3, -3, -3]);
+  const root = new Float32Array(9).fill(-3);
+  mask[2 * columns + 2] = 1;
+  applyLowland(root, mask, columns, { level: 0, x: 0, y: 0 }, 2, 1, 2);
+  assert.equal(root[4], 2, "coarse tiles hit every 2nd finest sample");
 });
