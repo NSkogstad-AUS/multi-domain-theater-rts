@@ -36,13 +36,74 @@ export type Asset = AssetSpec & {
   route: Position[];
 };
 export type ReferencePlace = {
+  id?: string;
   name: string;
   position: Position;
-  kind?: "airbase" | "naval-base" | "airport" | "port" | "city" | "island";
+  kind?:
+    | "airbase"
+    | "naval-base"
+    | "airport"
+    | "heliport"
+    | "port"
+    | "military-site"
+    | "city"
+    | "town"
+    | "village"
+    | "hamlet"
+    | "suburb"
+    | "island";
+  localName?: string;
+  population?: number;
   geographic?: { latitude: number; longitude: number };
   sourceUrl?: string;
   sourceName?: string;
+  relatedSourceUrl?: string;
+  relatedSourceName?: string;
   description?: string;
+};
+export type HarbourSpec = {
+  id: string;
+  name: string;
+  vesselId: string;
+  navigationMode: "mapped-water-exercise";
+  speedMetersPerSecond: number;
+  dwellSeconds: number;
+  berth: {
+    id: string;
+    name: string;
+    position: Position;
+    heading: number;
+    publishedDepthMeters: number;
+    sourceUrl: string;
+  };
+  entrance: {
+    name: string;
+    publishedDepthMeters: number;
+    publishedWidthMeters: number;
+    sourceUrl: string;
+  };
+  inboundRoute: Position[];
+  water: number[][][][];
+  structures: {
+    id: string;
+    name: string;
+    kind: string;
+    rings: number[][][];
+    heightMeters: number;
+  }[];
+  bounds: [number, number, number, number];
+  notice: string;
+  sourceUrl: string;
+  attribution: string;
+};
+export type HarbourState = {
+  vesselId: string;
+  berthName: string;
+  stage: "ready" | "arriving" | "berthed" | "departing" | "complete";
+  automatic: boolean;
+  waitRemaining: number;
+  berthReserved: boolean;
+  distanceRemainingMeters: number;
 };
 export type Scenario = {
   schemaVersion: 1;
