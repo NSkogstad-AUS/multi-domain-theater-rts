@@ -10,6 +10,7 @@ package = false
 [dependency-groups]
 terrain = [
     "numpy>=2,<3",
+    "osmium>=4,<5",
     "pillow>=11,<13",
     "pyproj>=3.7,<4",
     "tifffile>=2026,<2027",
