@@ -96,6 +96,7 @@ export type TerrainData = {
 export type World = {
   type: "world";
   run_id: string;
+  state_id?: string;
   seq: number;
   generation: number;
   tick: number;
@@ -121,6 +122,13 @@ export type ViewOptions = {
   coverage: boolean;
   domains: Record<Domain, boolean>;
 };
+export function worldStateKey(world: World) {
+  if (world.state_id) return JSON.stringify([world.run_id, world.state_id]);
+  // Older/reference gateways have no state token. Ignore only freshness fields
+  // so paused edits still invalidate the view on those gateways too.
+  const { seq, sent_at, sensor_time, ...state } = world;
+  return JSON.stringify(state);
+}
 export const DOMAINS: Domain[] = ["air", "surface", "subsurface", "ground"];
 export const DOMAIN_NAMES: Record<Domain, string> = {
   air: "Air",
