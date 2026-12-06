@@ -1,0 +1,64 @@
+{
+  "sources": [
+    {
+      "name": "Taiwan (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/taiwan/taiwan-261205.osm.pbf",
+      "md5": "1f5d1a4a8158916129cc6e919e6c59d4",
+      "sha256": "662cdfc08b07cb16aa504c58cdcefc481364c7b2edca4c7a34a8571ca40c09a8",
+      "acquiredUTC": "2026-12-06T07:51:53.184535+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Fujian (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/fujian/fujian-261205.osm.pbf",
+      "md5": "f6ccb16de081dfd1a44560d740a89918",
+      "sha256": "dbd3e64aaf0b6f2661a2af5fdb9620fb9779ed98d0aa0e687ceb134211903adc",
+      "acquiredUTC": "2026-12-06T08:45:37.033832+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Zhejiang (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/zhejiang/zhejiang-261205.osm.pbf",
+      "md5": "66d4725772ac832380491b0126e2fff0",
+      "sha256": "8a128bbe41b76f0a47314743a9ba4c4262ad2e83638d94457819402852149f93",
+      "acquiredUTC": "2026-12-06T08:46:48.034257+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Guangdong (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/guangdong/guangdong-261205.osm.pbf",
+      "md5": "5688584fb87c129086abd71a8cce2d2b",
+      "sha256": "d543630e0d7355e9f2fca10bc261fc0dfc751775ad8f95b7d47501ee4b631c16",
+      "acquiredUTC": "2026-12-06T08:51:02.487756+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Jiangxi (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/jiangxi/jiangxi-261205.osm.pbf",
+      "md5": "8c6208300dbf36d64e40888d2f954f1e",
+      "sha256": "fb8e2bf5fc2833937e5e186ea7448c770976351118b3e94a7df15217f8967f99",
+      "acquiredUTC": "2026-12-06T11:40:03.263233+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "OurAirports public-domain airport data",
+      "sourceUrl": "https://davidmegginson.github.io/ourairports-data/airports.csv",
+      "sha256": "cf0931a63cfc64146c6bc736897b62f52e71c60dfbb354d9f97bff884a07341f",
+      "license": "Public domain",
+      "acquiredUTC": "2026-12-06T11:40:05.317289+00:00"
+    }
+  ],
+  "counts": {
+    "airbase": 43,
+    "airport": 93,
+    "city": 151,
+    "hamlet": 18941,
+    "heliport": 60,
+    "military-site": 827,
+    "naval-base": 6,
+    "port": 273,
+    "suburb": 652,
+    "town": 1654,
+    "village": 13309
+  }
+}
