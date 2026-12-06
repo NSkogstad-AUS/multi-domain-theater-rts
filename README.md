@@ -1,24 +1,28 @@
 # Theater
 
-An extensible, local multi-domain simulation with a C++20 world and an interactive 3D console. Air, surface, underwater and ground assets share one fixed-step clock. The reference-driven presentation uses grayscale relief, charcoal water, tactical annotations and a compact inspector.
+An extensible, local multi-domain simulation with a Rust backend and an interactive React/Three.js console. Air, surface, underwater and ground assets share one fixed-step clock. The reference-driven presentation uses grayscale relief, charcoal water, tactical annotations and a compact inspector.
 
 The initial **Northern Passage** exercise contains 16 assets across four domains. **Coastal Watch** is a five-asset starting example using the same terrain. Land elevations come from a locally stored Lofoten DEM; seabed elevations come from Kartverket's public 50 m bathymetric DTM. Assets use tactical symbols at every zoom level.
 
+**Taiwan Strait** adds a 1,000 km regional theater covering Taiwan, the Fujian coast, Penghu, Kinmen, Matsu, Lanyu, Green Island, Yonaguni, Ishigaki and Batanes. It includes 42 sourced geographic references, including major airfields, a naval-base reference, commercial ports and civil airports. Eight fictional exercise assets operate separately from those reference sites. Open it through **Scenarios → Taiwan Strait**, or launch the server with `--scenario taiwan-strait`.
+
+Taiwan uses [NOAA ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) land and ocean relief at 15 arc seconds, with approximately 488 m display samples and 977 m physics samples. Land and seabed contours open enabled, at true vertical scale. This adds approximately 25.7 MiB of runtime terrain, streamed in detail tiles as needed. Reference coordinates retain their public sources in the inspector; they do not represent installation boundaries or current deployments. Small islets and nearshore depths are limited by the regional source resolution. See [geographic provenance](content/references/README.md).
+
+Taiwan also includes **mapped 3D scenery** from OpenStreetMap: every mapped building, street, built-up area and airfield across Taiwan, Penghu, Kinmen and Matsu, plus central Fuzhou, Xiamen and Quanzhou and the mainland and Japanese reference airfields. Regional views show built-up areas, the road network and large structures; individual buildings stream in as you zoom closer. Double-click **Taipei** or an airbase to focus, then zoom closer for detailed footprints. **Layers → Cities, roads & airfields** toggles the scenery. Tagged heights are used where available; other heights and untagged road widths are estimates. The scenery is static, with no new collision or sensor physics. [© OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright).
+
 ## Run
 
-Requires CMake 3.20+, a C++20 compiler, Python 3.11+, uv, Node.js 22.12+, and a browser with WebGL 2. The C++ executable currently targets macOS/Linux because its input loop uses POSIX poll/read.
+Requires Rust 1.89+, Node.js 22.12+, and a browser with WebGL 2. Use the release build for performance. Python and C++ are needed only for terrain import tools, regression tests, and the retained reference implementation.
 
 ```sh
-cmake -S . -B build
-cmake --build build
-uv sync
+cargo build --release --locked
 npm install --prefix console --include=dev
 ```
 
 In one terminal:
 
 ```sh
-uv run python bridge/theater_server.py
+./target/release/theater-server
 ```
 
 In another:
@@ -27,36 +31,45 @@ In another:
 npm run dev --prefix console
 ```
 
-Open **http://127.0.0.1:5173**. Scenarios load paused. Select **Run** or press **Space**. The gateway binds to 127.0.0.1:8765; the console binds to 127.0.0.1:5173. Only one gateway should occupy port 8765. The original survey gateway is a different executable and is not used by the new console.
+Open **http://127.0.0.1:5173**. Scenarios load paused. Select **Run** or press **Space**. The gateway binds to 127.0.0.1:8765; the console binds to 127.0.0.1:5173. Stop any existing Python theater gateway before starting the Rust server on that port. The original survey gateway is a different executable and is not used by the console.
+
+The Rust executable owns the simulation, content catalog, WebSocket gateway, recording and replay in one process. It preserves the browser protocol and existing scenario and terrain formats. Options include `--scenario`, `--port`, `--content`, `--log`, `--replay` and `--speed`; run `./target/release/theater-server --help` for usage. The retained C++/Python implementation remains available for reference and parity testing.
+
+For regular local use, build the console once and run `npm run preview --prefix console` instead of the development server (stop the development server first, since both use port 5173). The web build includes only runtime terrain, definitions, scenarios and attribution; import TIFFs, intermediate rasters and obsolete detail revisions stay in the source workspace. The Rust server can use the same runtime pack with `--content console/dist`. See [browser size and power notes](docs/PERFORMANCE.md#browser-size-and-power).
 
 ## Use the theater
 
 - Left-drag to orbit, middle- or right-drag to pan, scroll/pinch to zoom.
 - Hold **W/A/S/D** to move across the map relative to the camera, with eased acceleration, turning and a gradual glide when released. **Q/E** move down/up; **Shift** moves three times faster. Speed scales with camera distance. Navigation remains active while paused and cancels focus/follow when you take control. Typing in fields and browser shortcuts are unaffected; losing window focus stops movement immediately.
-- Wheel/trackpad zoom eases toward the terrain under the cursor. Zoom steps cover more distance in the overview and become finer near the surface; the zoom buttons use the same adaptive pacing. Reversing scroll reverses the zoom goal immediately, and large bursts respect the distance limits without teleporting.
-- Click any unit symbol to inspect it. Double-click, or select **Focus asset**, to zoom to its position. **Follow** keeps the camera with a moving asset.
+- Wheel/trackpad zoom eases toward the terrain under the cursor in free-camera mode; while anchored, it zooms around the asset and keeps it centered. Zoom steps cover more distance in the overview and become finer near the surface; the zoom buttons use the same adaptive pacing. Reversing scroll reverses the zoom goal immediately, and large bursts respect the distance limits without teleporting.
+- Click any unit symbol to inspect it; click empty map space to clear the selection. Double-click a marker or roster entry, or select **Focus asset**, to focus and anchor the camera to it. Left-drag orbits around the asset, scroll zooms, and the pivot follows its position as it moves. Focusing reveals the asset's domain and enables the underwater cutaway when needed. Top-down view preserves the anchor. Right/middle-drag or WASD releases it for free navigation; **Release anchor** or **Shift + F** toggles the anchor explicitly.
+- Select **Center theater** in the scene toolbar (or **Center / H** beside the selected asset), or press **H**, to release the anchor and reset the camera to the terrain center. This changes only the view; it keeps the exercise and selection intact.
+- Reference markers can be clicked for published coordinates and a source link. Double-click a marker or its roster entry to focus and anchor around the location; **F** refocuses, and **H** returns to the theater center. Reference sites use neutral monochrome symbols.
 - **Assets** opens the searchable roster. Domain filters in the roster and display-layer toggles are independent.
 - **Subsurface** makes water translucent over known seabed. Hatched water marks unknown depth coverage at sea level; it supplies no seabed geometry and remains blocked for waterborne navigation. Focusing an underwater asset enables the cutaway automatically.
 - **Layers** controls annotations, contours, routes, coverage and domain visibility.
+- Display-layer choices are remembered in this browser. **Reset layers** restores the defaults.
+- Press **/** to search across all asset domains, use **↑/↓** to select a result and **Enter** to focus and anchor to it. **[ / ]** cycles visible assets, respecting the roster's search/filter when it is open. Search has a clear button and a no-results reset; selected entries scroll into view.
+- **Copy position** in the inspector copies east, north, altitude in metres. Route editing retains full coordinate precision, highlights malformed or out-of-bounds waypoints inline, and supports **Ctrl/Cmd + Enter** to apply and **Esc** to cancel.
 - **Run / Pause** freezes the simulation clock, motion and energy use; the camera remains interactive. **Step** advances exactly one simulated second while paused. Rates are 1×, 4× and 16×.
 - The scenario menu loads exercises, imports/exports JSON, and reloads edited content files. Loading or restarting an exercise returns it to a paused initial state.
 - Add or remove units, change their cruise speed, issue hold/resume orders and edit waypoint coordinates in the inspector. Export the scenario to keep changes before a reset or gateway restart.
 
-Shortcuts: **Space** run/pause, **F** focus selected asset, **H** overview, **L** labels, **Esc** clear selection. Keyboard shortcuts do not intercept text fields or standard button activation.
+Shortcuts: **Space** run/pause, **.** step one second while paused, **1 / 2 / 3** set 1× / 4× / 16×, **F** focus and anchor to the selected asset, **Shift + F** release/restore anchor, **H** center theater, **T** top-down, **+ / −** zoom, **L** labels, **R** routes, **B** seabed, **/** search, **[ / ]** previous/next visible asset, **?** help. **Esc** closes the current panel before clearing the selection; in search it clears the query first. Help and layers dismiss when clicking outside. Keyboard shortcuts preserve typing, browser commands and standard button activation. Focus transitions respect reduced-motion preferences.
 
 ## Extend it
 
-Start with [the extension guide](docs/EXTENDING.md). Adding a platform of an existing domain requires one JSON file; adding a scenario requires another JSON file. Neither requires rebuilding C++ or changing React. **Reload content files** discovers additions and validates them before loading.
+Start with [the extension guide](docs/EXTENDING.md). Adding a platform of an existing domain requires one JSON file; adding a scenario requires another JSON file. Neither requires rebuilding Rust or changing React. **Reload content files** discovers additions and validates them before loading.
 
 | Concern | Location | Typical change |
 | --- | --- | --- |
 | Platform catalog | `content/assets/*.json` | Speed, dimensions, domain, endurance, coverage |
 | Scenarios | `content/scenarios/*.json` | Units, affiliations, routes, labels, initial camera |
 | Terrain packs | `content/terrains/<id>/` | Heightfield, dimensions, metadata, attribution |
-| Physics / behavior | `sim/theater/` | Register another fixed-step system or extend navigation |
-| Transport / recording | `bridge/transport.py` | Streaming and replay independent of world behavior |
-| Content validation | `bridge/content.py` | Extension boundary and aggregate limits |
-| Commands | `bridge/theater_server.py`, `sim/theater/world.cpp` | Gateway validation and engine handling |
+| Physics / behavior | `backend/world.rs` | Register another fixed-step system or extend navigation |
+| Transport / recording | `backend/server.rs` | Streaming and replay independent of world behavior |
+| Content validation | `backend/content.rs` | Extension boundary and aggregate limits |
+| Commands | `backend/server.rs`, `backend/world.rs` | Gateway validation and engine handling |
 | Tactical symbols | `console/src/scene/TheaterRenderer.ts` | Edit the domain SVG symbols in `markerIcons` |
 | Terrain / camera | `console/src/scene/TheaterRenderer.ts` | Presentation, selection and camera behavior |
 | Terrain detail | `console/src/scene/TerrainPyramid.ts` | Camera-dependent tile refinement, loading and geometry |
@@ -90,25 +103,37 @@ The detail importer retains 64 GeoTIFF exports, resumes from validated local fil
 
 ## Recording and replay
 
-World frames and commands are recorded as timestamped JSONL in `logs/`. Engine timestamps identify sensor freshness; each client has a bounded latest-sample queue so a slow browser cannot hold up simulation consumption.
+World frames and commands are recorded as timestamped JSONL in `logs/`. Unchanged paused frames are stored as small `heartbeat` records containing sequence and freshness timestamps; Rust replay reconstructs their complete world state and original pacing. Every accepted edit and every running frame is still recorded in full. Existing full-frame recordings remain supported. Engine timestamps identify sensor freshness. The simulation runs on its own thread; each client reads a shared latest frame, with bounded buffering and a send timeout. Snapshots serialize borrowed world state once, and clients share the resulting bytes. Recording uses a separate buffered writer thread and flushes at least every 250 ms while active, plus on graceful shutdown. Recording queue exhaustion or write failure stops the server with an error instead of silently dropping records.
+
+The browser requests `?compact=1` on its default WebSocket endpoint: it receives a full initial frame, small paused heartbeats, and a full frame after each edit or scenario change. Clients without that query keep the complete world-frame protocol. A custom `ws` URL is used unchanged; append `compact=1` to it to opt in. A client that misses an edit due to coalescing is resynchronized with a full frame before receiving further heartbeats.
 
 After stopping the live gateway:
 
 ```sh
-uv run python bridge/theater_server.py --replay logs/theater-EXAMPLE.jsonl --speed 2
+./target/release/theater-server --replay logs/theater-EXAMPLE.jsonl --speed 2
 ```
 
 Replay is read-only and preserves scenario/reset boundaries. Each recorded frame includes the corresponding terrain metadata and platform definitions. Replay still requires the referenced local heightfield pack; changing its bytes after recording does not restore historical terrain. Scenario export is an editable new initial definition, not a complete runtime checkpoint: it saves current positions and route definitions, but not elapsed time, fuel, active waypoint, per-unit hold state, or global playback state.
 
 ## Verification
 
+The migration tests compare Rust world output against the retained C++ reference, including every domain, scenario, fixed stepping, rate changes and resets. CMake 3.20+, a C++20 compiler, Python 3.11+ and uv are required for the complete regression suite. The reference C++ runner uses POSIX input APIs; these tests currently target macOS/Linux.
+
 ```sh
+cargo build --release --locked
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+uv sync
 uv run python -m unittest discover -s tests -v
 npm test --prefix console
 npm run build --prefix console
 npm run format:check --prefix console
 ```
 
-Tests run the actual C++ executables and local WebSocket gateways. They cover fixed stepping, pause/rate/reset, vertical waypoints, domain clearance, content discovery/validation, aggregate budgets, reload-generation boundaries, same-URL terrain revisions, scenario switching, unit editing, recording/replay, and the original survey/fault tests.
+Tests run the actual Rust backend, C++ reference executables and local WebSocket gateways. They cover fixed stepping, pause/rate/reset, vertical waypoints, domain clearance, content discovery/validation, aggregate budgets, reload-generation boundaries, same-URL terrain revisions, scenario switching, unit editing, recording/replay, and the original survey/fault tests. Set `THEATER_ENGINE` and `THEATER_SERVER` to override the theater test executables when checking the reference implementation.
 
-Third-party code: Three.js, React, Lucide, Vite, websockets, and vendored nlohmann/json v3.12.0. The latter's MIT license is retained under `sim/vendor/nlohmann/` so C++ builds do not download dependencies.
+For reproducible backend timing, see [performance measurements](docs/PERFORMANCE.md). Browser frame rate and GPU terrain rendering require separate profiling.
+
+Third-party runtime code includes Three.js, React, Lucide, Vite, Tokio, Axum, Serde, SHA-2, Chrono and UUID. Rust dependencies are locked in `Cargo.lock`. Reference/tooling dependencies include Python websockets and vendored nlohmann/json v3.12.0. The latter's MIT license is retained under `sim/vendor/nlohmann/` so reference C++ builds do not download dependencies.

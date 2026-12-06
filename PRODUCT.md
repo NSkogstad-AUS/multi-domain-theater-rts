@@ -6,7 +6,7 @@
 web
 
 ## Stack
-C++20 fixed-step world, Python content/gateway/recording layer, React and TypeScript with Three.js. The original survey simulator remains as a separate tested example.
+Rust fixed-step world, content catalog, WebSocket gateway and recording/replay in one executable; React and TypeScript with Three.js. C++/Python theater implementations remain as references for parity testing. The original survey simulator remains as a separate tested example.
 
 ## Users
 Nicolai is building an extensible multi-purpose military-style simulation. He needs to inspect assets, operate scenarios and add or remove content without rewriting the application.
