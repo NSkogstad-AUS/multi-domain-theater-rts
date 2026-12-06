@@ -1,0 +1,396 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { transformWithEsbuild } from "vite";
+import { build } from "esbuild";
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const source = await readFile(
+  new URL("../src/ui/interactions.ts", import.meta.url),
+  "utf8",
+);
+const { code } = await transformWithEsbuild(source, "interactions.ts", {
+  loader: "ts",
+});
+const {
+  adjacentAsset,
+  DEFAULT_VIEW,
+  readViewOptions,
+  revealAsset,
+  shortcutFor,
+  parseRoute,
+} = await import(
+  `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+);
+
+const { outputFiles } = await build({
+  entryPoints: [
+    new URL("../src/scene/TheaterRenderer.ts", import.meta.url).pathname,
+  ],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "node",
+  plugins: [
+    {
+      name: "resolve-three",
+      setup(builder) {
+        builder.onResolve({ filter: /^three(?:\/|$)/ }, ({ path }) => ({
+          path: import.meta.resolve(path),
+          external: true,
+        }));
+      },
+    },
+  ],
+});
+const { TheaterRenderer } = await import(
+  `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
+);
+const zoomSource = await readFile(
+  new URL("../src/scene/CameraZoom.ts", import.meta.url),
+  "utf8",
+);
+const zoomCode = (
+  await transformWithEsbuild(zoomSource, "CameraZoom.ts", { loader: "ts" })
+).code;
+const { CameraZoom } = await import(
+  `data:text/javascript;base64,${Buffer.from(zoomCode.replace('from "three"', `from ${JSON.stringify(import.meta.resolve("three"))}`)).toString("base64")}`
+);
+
+test("shortcuts preserve typing, browser commands, composition, and native button activation", () => {
+  const key = (key, extra = {}) => ({
+    key,
+    code: key === " " ? "Space" : "",
+    ...extra,
+  });
+  const editor = {
+    closest: (selector) => (selector.includes("input") ? {} : null),
+  };
+  const button = {
+    closest: (selector) => (selector.includes("button") ? {} : null),
+  };
+  for (const extra of [
+    { target: editor },
+    { ctrlKey: true },
+    { metaKey: true },
+    { altKey: true },
+    { isComposing: true },
+    { repeat: true },
+    { defaultPrevented: true },
+  ]) {
+    assert.equal(shortcutFor(key("f", extra)), undefined);
+    assert.equal(shortcutFor(key("/", extra)), undefined);
+  }
+  assert.equal(shortcutFor(key(" ", { target: button })), undefined);
+  assert.equal(shortcutFor(key("f", { target: button })), "focus");
+  assert.equal(shortcutFor(key("F", { shiftKey: true })), "follow");
+  assert.equal(shortcutFor(key("/")), "search");
+  assert.equal(shortcutFor(key("?", { shiftKey: true })), "help");
+  assert.equal(shortcutFor(key(".")), "step");
+  assert.equal(shortcutFor(key("3")), "rate16");
+});
+
+test("asset cycling wraps and handles filtered-out selections and empty rosters", () => {
+  const assets = [{ id: "A" }, { id: "B" }, { id: "C" }];
+  assert.equal(adjacentAsset(assets, "C", 1).id, "A");
+  assert.equal(adjacentAsset(assets, "A", -1).id, "C");
+  assert.equal(adjacentAsset(assets, "hidden", 1).id, "A");
+  assert.equal(adjacentAsset(assets, null, -1).id, "C");
+  assert.equal(adjacentAsset([], null, 1), undefined);
+});
+
+test("display preferences survive invalid storage and reveal underwater assets without mutating other layers", () => {
+  const options = readViewOptions({
+    getItem: () =>
+      '{"labels":false,"grid":"wrong","domains":{"subsurface":false}}',
+  });
+  assert.equal(options.labels, false);
+  assert.equal(options.grid, DEFAULT_VIEW.grid);
+  assert.equal(options.domains.air, true);
+  const revealed = revealAsset(options, "subsurface");
+  assert.equal(revealed.bathymetry, true);
+  assert.equal(revealed.domains.subsurface, true);
+  assert.equal(revealed.labels, false);
+  assert.equal(options.domains.subsurface, false);
+  for (const storage of [
+    { getItem: () => "broken" },
+    {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+    },
+  ])
+    assert.deepEqual(readViewOptions(storage), DEFAULT_VIEW);
+  revealed.domains.air = false;
+  assert.equal(DEFAULT_VIEW.domains.air, true);
+});
+
+test("route editing preserves coordinate precision and rejects missing values instead of turning them into zero", () => {
+  const points = [
+    [100.123456789, -200.987654321, -75.25],
+    [0, -100, -50],
+  ];
+  assert.deepEqual(
+    parseRoute(points.map((point) => point.join(", ")).join("\r\n")),
+    points,
+  );
+  assert.deepEqual(parseRoute(" \n "), []);
+  for (const text of [
+    "1, , 3",
+    "1, 2,",
+    "1, 2",
+    "1, 2, Infinity",
+    "1, 2, 3\n4, x, 6",
+  ])
+    assert.throws(() => parseRoute(text), /Waypoint [12]:/);
+});
+
+function rendererState() {
+  const changes = [];
+  const instance = Object.assign(Object.create(TheaterRenderer.prototype), {
+    world: {
+      scenario: {},
+      assets: [{ id: "SUB", position: [100, 200, -60], domain: "subsurface" }],
+    },
+    terrain: { metadata: { sampleSpacingMeters: 14.2 } },
+    placeAnchor: null,
+    selected: null,
+    follow: false,
+    camera: new THREE.PerspectiveCamera(),
+    controls: { target: new THREE.Vector3(), update() {} },
+    navigation: { clear() {} },
+    zoomMotion: { cancel() {} },
+    onFollowChange: (following) => changes.push(following),
+    updateSelection() {},
+    rebuildRoutes() {},
+  });
+  return { instance, changes };
+}
+
+test("focus selects the requested asset and targets its physical altitude; repeated selection keeps follow active", () => {
+  const { instance, changes } = rendererState();
+  instance.focus("SUB");
+  assert.equal(instance.selected, "SUB");
+  assert.deepEqual(instance.tween.targetTo.toArray(), [100, -60, -200]);
+  assert.equal(instance.isFollowing(), true);
+  instance.setSelected("SUB"); // React delivers the same selection after the click callback.
+  assert.equal(instance.isFollowing(), true);
+  assert.deepEqual(changes, [true]);
+  instance.topDown();
+  assert.equal(instance.isFollowing(), true);
+  assert.deepEqual(changes, [true]);
+  instance.setFollow(false);
+  instance.focus("missing");
+  assert.equal(instance.isFollowing(), false);
+});
+
+test("marker double-clicks always activate the asset anchor", () => {
+  const { instance } = rendererState();
+  const activations = [],
+    selections = [];
+  instance.onActivate = (id) => activations.push(id);
+  instance.onSelect = (id) => selections.push(id);
+
+  const previousDocument = globalThis.document;
+  class Label extends EventTarget {
+    style = { setProperty() {} };
+    setAttribute() {}
+    querySelector() {
+      return { textContent: "" };
+    }
+  }
+  globalThis.document = { createElement: () => new Label() };
+  instance.scene = new THREE.Scene();
+  instance.overlay = { appendChild() {} };
+  try {
+    const visual = instance.makeVisual({
+      id: "SUB",
+      name: "Submarine",
+      team: "blue",
+      domain: "subsurface",
+    });
+    visual.label.dispatchEvent(new Event("click"));
+    visual.label.dispatchEvent(
+      Object.assign(new Event("dblclick"), { shiftKey: false }),
+    );
+    visual.label.dispatchEvent(
+      Object.assign(new Event("dblclick"), { shiftKey: true }),
+    );
+    assert.deepEqual(selections, ["SUB"]);
+    assert.deepEqual(activations, ["SUB", "SUB"]);
+    visual.stem.geometry.dispose();
+    visual.stem.material.dispose();
+    visual.trail.geometry.dispose();
+    visual.trail.material.dispose();
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
+
+test("orbiting and off-center wheel zoom retain the moving asset as the camera pivot", () => {
+  const { instance } = rendererState();
+  const doc = new EventTarget(),
+    view = new EventTarget(),
+    canvas = new EventTarget();
+  Object.assign(doc, { defaultView: view, visibilityState: "visible" });
+  Object.assign(canvas, {
+    ownerDocument: doc,
+    style: {},
+    clientWidth: 800,
+    clientHeight: 600,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    setPointerCapture() {},
+    releasePointerCapture() {},
+  });
+  canvas.addEventListener(
+    "pointerdown",
+    (event) => instance.beginPointerGesture(event),
+    { capture: true },
+  );
+  const controls = new OrbitControls(instance.camera, canvas);
+  instance.controls = controls;
+  controls.enableDamping = true;
+  controls.addEventListener("start", () => instance.beginCameraGesture());
+  const zoom = new CameraZoom(
+    instance.camera,
+    controls,
+    canvas,
+    () => instance.beginZoomGesture(),
+    (ray) => instance.zoomSurfacePoint(ray),
+  );
+  instance.zoomMotion = zoom;
+  const event = (type, properties) =>
+    Object.assign(new Event(type, { cancelable: true }), {
+      button: 0,
+      pointerId: 1,
+      pointerType: "mouse",
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      ...properties,
+    });
+  const near = (actual, expected) =>
+    assert.ok(actual.distanceTo(expected) < 1e-7);
+  try {
+    instance.focus("SUB");
+    instance.camera.position.copy(instance.tween.to);
+    controls.target.copy(instance.tween.targetTo);
+    instance.tween = null;
+    controls.update();
+    const pivot = controls.target.clone();
+    const before = instance.camera.position.clone();
+    const range = before.distanceTo(pivot);
+    canvas.dispatchEvent(
+      event("pointerdown", {
+        clientX: 200,
+        clientY: 200,
+        pageX: 200,
+        pageY: 200,
+      }),
+    );
+    doc.dispatchEvent(
+      event("pointermove", {
+        clientX: 330,
+        clientY: 250,
+        pageX: 330,
+        pageY: 250,
+      }),
+    );
+    doc.dispatchEvent(event("pointerup", {}));
+    for (let i = 0; i < 120; i++) {
+      controls.update();
+      instance.synchronizeAnchor();
+    }
+    assert.equal(instance.isFollowing(), true);
+    near(controls.target, pivot);
+    assert.ok(
+      instance.camera.position.distanceTo(before) > 10,
+      "drag must orbit instead of locking the camera",
+    );
+    assert.ok(
+      Math.abs(instance.camera.position.distanceTo(pivot) - range) < 1e-7,
+    );
+
+    canvas.dispatchEvent(
+      event("wheel", {
+        clientX: 700,
+        clientY: 100,
+        deltaY: -100,
+        deltaMode: 0,
+      }),
+    );
+    for (let i = 0; i < 120; i++) {
+      zoom.update(1 / 60);
+      controls.update();
+      instance.synchronizeAnchor();
+    }
+    assert.ok(instance.camera.position.distanceTo(pivot) < range);
+    near(controls.target, pivot);
+    assert.equal(instance.isFollowing(), true);
+
+    const offset = instance.camera.position.clone().sub(controls.target);
+    instance.world.assets[0].position = [180, 150, -40];
+    instance.synchronizeAnchor();
+    near(controls.target, new THREE.Vector3(180, -40, -150));
+    near(instance.camera.position.clone().sub(controls.target), offset);
+    instance.beginPointerGesture(event("pointerdown", { button: 2 }));
+    assert.equal(
+      instance.isFollowing(),
+      false,
+      "right-drag explicitly releases the anchor for free panning",
+    );
+  } finally {
+    controls.dispose();
+    zoom.dispose();
+  }
+});
+
+test("Center theater releases the anchor, cancels motion, and returns to the terrain center", () => {
+  const { instance, changes } = rendererState();
+  instance.world.scenario.camera = {
+    position: [19000, 19000, 24000],
+    target: [0, 0, 1500],
+  };
+  instance.world.time = 42;
+  instance.focus("SUB");
+  instance.camera.position.copy(instance.tween.to);
+  instance.controls.target.copy(instance.tween.targetTo);
+  instance.centerTheater();
+  assert.equal(instance.isFollowing(), false);
+  assert.deepEqual(changes, [true, false]);
+  assert.deepEqual(instance.tween.targetTo.toArray(), [0, 0, 0]);
+  assert.deepEqual(instance.tween.to.toArray(), [19000, 19000, 22500]);
+  assert.equal(instance.world.time, 42);
+  assert.equal(instance.selected, "SUB");
+  instance.camera.position.copy(instance.tween.to);
+  instance.controls.target.copy(instance.tween.targetTo);
+  instance.world.assets[0].position = [800, 500, -70];
+  instance.synchronizeAnchor();
+  assert.deepEqual(instance.controls.target.toArray(), [0, 0, 0]);
+});
+
+test("reference locations keep a fixed geographic orbit pivot across React selection synchronization and reset", () => {
+  const { instance } = rendererState();
+  instance.terrain.metadata.sampleSpacingMeters = 976.5625;
+  instance.focusPlace([123456, 234567, 2500]);
+  assert.equal(instance.follow, true);
+  assert.deepEqual(instance.tween.targetTo.toArray(), [123456, 2500, -234567]);
+  assert.ok(instance.tween.to.distanceTo(instance.tween.targetTo) > 19000);
+  // SceneView synchronizes the cleared asset selection after focusing the place.
+  instance.setSelected(null);
+  assert.equal(instance.follow, true);
+  instance.tween = null;
+  instance.controls.target.copy(instance.placeAnchor);
+  const before = instance.camera.position.clone();
+  instance.controls.target.x += 10;
+  instance.camera.position.x += 10;
+  instance.synchronizeAnchor();
+  assert.deepEqual(instance.controls.target.toArray(), [123456, 2500, -234567]);
+  assert.deepEqual(instance.camera.position.toArray(), before.toArray());
+  instance.centerTheater();
+  assert.equal(instance.follow, false);
+  assert.deepEqual(instance.tween.targetTo.toArray(), [0, 0, 0]);
+  instance.setSelected(null, true);
+  assert.equal(instance.placeAnchor, null);
+});

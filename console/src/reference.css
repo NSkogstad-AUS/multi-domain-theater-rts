@@ -367,6 +367,9 @@ kbd {
   border-color: #555;
   color: #a3a3a3;
 }
+.scene-tools .center-camera-button > span {
+  display: inline;
+}
 .scene-container {
   background: #000;
 }
@@ -875,6 +878,51 @@ kbd {
 }
 .help-panel {
   top: 26px;
+  max-height: calc(100dvh - 48px);
+  width: min(440px, calc(100vw - 24px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.help-panel dl > div {
+  align-items: baseline;
+}
+.help-panel dd {
+  text-align: right;
+}
+.roster-search input {
+  padding-right: 30px;
+}
+.roster-search .search-clear {
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  min-width: 24px;
+  height: 24px;
+  padding: 4px;
+  background: transparent;
+}
+.roster-search .search-clear svg {
+  position: static;
+}
+.roster-hint {
+  margin: 0 8px 8px;
+  color: #aaa;
+  font-size: 8px;
+}
+.empty-list > button {
+  margin-top: 10px;
+}
+.layer-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: #aaa;
+  font-size: 8px;
+}
+.route-editor .field-error {
+  color: #e6ba9c;
 }
 .roster-collapsed .roster-panel {
   display: none;
@@ -1098,4 +1146,95 @@ kbd {
     bottom: 19px;
     width: 235px;
   }
+}
+
+button.place-label {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  white-space: nowrap;
+  cursor: pointer;
+  line-height: 1.2;
+}
+button.place-label:hover,
+button.place-label:focus-visible {
+  color: #eee;
+  background: #111e;
+  outline: 1px solid #999;
+  z-index: 3;
+}
+.reference-site {
+  color: #c4c4c4;
+  letter-spacing: 0.03em;
+}
+.reference-site .reference-symbol {
+  font-size: 14px;
+}
+.reference-site.symbol-only .reference-name {
+  display: none;
+}
+.reference-coordinate {
+  color: #ddd;
+  font-variant-numeric: tabular-nums;
+}
+.reference-source {
+  display: flex;
+  gap: 6px;
+  color: #ccc;
+  margin-top: 12px;
+}
+.inspector-section > p {
+  font-size: 10px;
+  line-height: 1.65;
+  color: #aaa;
+}
+button.reference-site {
+  margin-left: -11px;
+  margin-top: -11px;
+}
+button.geographic-label {
+  margin-left: 0;
+  translate: -50% -50%;
+}
+.reference-symbol {
+  display: flex;
+}
+.map-detail-status {
+  position: absolute;
+  left: 12px;
+  top: 52px;
+  max-width: min(360px, 80%);
+  color: #ddd;
+  background: #191919;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.map-detail-status:empty {
+  display: none;
+}
+.terrain-credit a {
+  color: #aaa;
+  pointer-events: auto;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.place-label.city-label {
+  color: #ececec;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-shadow:
+    0 0 3px #000,
+    0 1px 2px #000;
+}
+
+/* A hovered or selected facility shows its mapped boundary instead of its title. */
+.place-label.site-active > * {
+  visibility: hidden;
 }

@@ -134,6 +134,7 @@ export type ViewOptions = {
   routes: boolean;
   bathymetry: boolean;
   coverage: boolean;
+  structures: boolean;
   domains: Record<Domain, boolean>;
 };
 export function worldStateKey(world: World) {

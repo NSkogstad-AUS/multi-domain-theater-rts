@@ -6,8 +6,13 @@ type Props = {
   terrain: TerrainData;
   world: World;
   selected: string | null;
+  selectedPlace: number | null;
   options: ViewOptions;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
+  onActivate: (id: string) => void;
+  onFollowChange: (following: boolean) => void;
+  onPlaceSelect: (index: number) => void;
+  onPlaceActivate: (index: number) => void;
   onReady: (renderer: TheaterRenderer | null) => void;
   onStats: (fps: number) => void;
   onError: (message: string) => void;
@@ -25,11 +30,16 @@ export function SceneView(props: Props) {
         (id) => callbacks.current.onSelect(id),
         (fps) => callbacks.current.onStats(fps),
         (message) => callbacks.current.onError(message),
+        (id) => callbacks.current.onActivate(id),
+        (following) => callbacks.current.onFollowChange(following),
+        (index) => callbacks.current.onPlaceSelect(index),
+        (index) => callbacks.current.onPlaceActivate(index),
       );
       renderer.current = instance;
       instance.setWorld(callbacks.current.world);
       instance.setOptions(callbacks.current.options);
       instance.setSelected(callbacks.current.selected);
+      instance.setSelectedPlace(callbacks.current.selectedPlace);
       callbacks.current.onReady(instance);
       return () => {
         callbacks.current.onReady(null);
@@ -46,6 +56,10 @@ export function SceneView(props: Props) {
   useEffect(
     () => renderer.current?.setSelected(props.selected),
     [props.selected],
+  );
+  useEffect(
+    () => renderer.current?.setSelectedPlace(props.selectedPlace),
+    [props.selectedPlace],
   );
   useEffect(() => renderer.current?.setOptions(props.options), [props.options]);
   return <div className="three-viewport" ref={host} />;
