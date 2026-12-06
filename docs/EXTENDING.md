@@ -28,6 +28,35 @@ Domains are `air`, `surface`, `subsurface` and `ground`. Distances and dimension
 
 Platforms use a domain-specific tactical SVG symbol at every zoom level. No model or geometry file is required. To change symbols, edit `markerIcons` in `console/src/scene/TheaterRenderer.ts`. Dimensions describe the platform; they do not scale the screen-space symbol. Selection, focus and follow operate on its physical position.
 
+### Motion physics
+
+Every platform moves under physics derived from these performance fields (`backend/dynamics.rs`):
+
+- **Fixed-wing air:** point mass with lift, a drag polar, thrust that falls with air density, bank-to-turn, a stall limit and engine spool-up. `maxSpeed`, `cruiseSpeed`, `turnRate` (at cruise) and `climbRate` (at cruise) set wing loading, thrust and bank. Aircraft start airborne at cruise, fly past intermediate waypoints, climb or descend in an orbit, and orbit a final waypoint or hold point. They follow terrain ahead by `clearance`. A powered aircraft that hits terrain or sea is out of the exercise; one out of fuel glides.
+- **Rotary air** (`"dynamics": {"airframe": "rotary"}`): rotor tilt up to `acceleration` against airframe drag. It hovers, stops on its final waypoint and autorotates without fuel.
+- **Surface and subsurface:** thrust (`acceleration`) against quadratic hull drag, rudder → yaw rate with a first-order (Nomoto) response, and turning slowing with speed. Full rudder at `cruiseSpeed` gives `turnRate`. Submarines use planes for depth, limited by `climbRate`. Vessels look ahead by their stopping distance, stop short of shoal water and pivot slowly on thrusters toward clear water. Sea state slows surface craft (more for short hulls). Current carries all of them.
+- **Ground:** bicycle-model steering, cornering below 0.35 g, slower on grades and blocked above `maxGrade`.
+
+Fuel burn follows propulsion demand: `endurance` is the time at steady cruise; idling burns 10% of that rate.
+
+Optional `dynamics` overrides refine a platform without code:
+
+```json
+"dynamics": {
+  "airframe": "rotary",
+  "stallSpeed": 45,
+  "maxBank": 45,
+  "maxLoadFactor": 2.5,
+  "rollRate": 30,
+  "spoolTime": 4,
+  "maxRudder": 35,
+  "rudderRate": 2.5,
+  "maxGrade": 0.6
+}
+```
+
+Speeds are m/s, angles and rates degrees or degrees/s, `spoolTime` seconds and `maxGrade` rise/run. Only `airframe` applies to `air` platforms; each field applies only to its domain. Unknown fields are rejected.
+
 `sensorRange` currently controls only the optional coverage circle. Adding an actual sensor model belongs in a simulation system, with explicit state and testable behavior.
 
 ## Add a scenario
@@ -69,6 +98,18 @@ Copy `content/scenarios/coastal-watch.json`, or export the current world from th
 
 Install the preceding platform example before loading this scenario. `team` is `blue` (friendly), `red` (opposing) or `neutral`. Instance IDs must be unique and use letters, digits, underscores or hyphens. Callsigns are display text. An empty route holds position; a non-looping route stops at its final horizontal and vertical arrival tolerances. Starting locations must satisfy the asset's domain and clearance constraints.
 
+Optional `environment` sets weather and water for the whole theater:
+
+```json
+"environment": {
+  "wind": { "speed": 6, "from": 225 },
+  "current": { "speed": 0.4, "toward": 30 },
+  "seaState": 3
+}
+```
+
+Wind is m/s at 10 m above ground, blowing **from** a bearing, and strengthens with height (1/7 power law, capped at twice the surface value). Aircraft crab into it to hold their track. Current is m/s **toward** a bearing and carries surface and subsurface craft. `seaState` is 0–9 (WMO). Omit it for calm conditions.
+
 Optional `labels` are `{name, position}` entries. Optional visual `features` are `{name, kind, points}` polylines; current examples use `kind: "road"` for authored exercise tracks. These are visual annotations, not real road data or movement constraints.
 
 An optional `camera` has `position` and `target` vectors in **Three.js render coordinates [east, up, south]**, rather than scenario ENU. One render unit equals one metre on every axis. Omit camera settings to use the default overview.
@@ -77,13 +118,19 @@ Importing JSON from the UI creates an in-memory scenario. Export or copy it into
 
 ## Content limits
 
-- Up to 250 assets, 500 waypoints per asset and 4,000 waypoints in total.
-- Scenario JSON up to 400 KB, complete platform library up to 200 KB.
+- Up to 1,000 assets, 500 waypoints per asset and 16,000 waypoints in total.
+- Scenario JSON up to 1.5 MB, complete platform library up to 200 KB.
 - Up to 100 labels and 100 visual features; each feature has at most 500 points.
 - Terrain grids from 2 × 2 to 2,048 × 2,048; finite float32 elevations.
-- WebSocket messages and simulator output frames are bounded to 2 MB. Aggregate content limits keep valid frames below that budget. The engine separately checks asset and waypoint limits for rapid live edits.
+- WebSocket messages and simulator output frames are bounded to 4 MB. Aggregate content limits keep valid frames below that budget. The engine separately checks asset and waypoint limits for rapid live edits.
 
-The UI supports up to 250 assets; practical rendering performance depends on terrain complexity, marker count and the host GPU.
+The UI supports up to 1,000 assets; practical rendering performance depends on terrain complexity, marker count and the host GPU.
+
+### Stream and recording format
+
+A full `world` frame (scenario, definitions, routes, catalog) is sent only when static content changes: on load, reset, a command, or a harbour transit rewriting its route. While running, the console receives 10 Hz `motion` frames: one positional row per asset, named by the frame's `fields`, valid against the full frame with the same `static_id`. Idle periods send tiny heartbeats. Recordings store the same rows, and replay rebuilds full frames. Clients that do not request `?compact=1` still receive complete world frames.
+
+Measured on an M-series Mac at 16× with 1,000 assets: the engine uses roughly 15–20% of one core. Each motion frame is about 100 KB, compared with about 750 KB for a full frame. Recordings grow at about 1 MB/s.
 
 ## Add terrain
 

@@ -9,9 +9,9 @@ colors:
   text: "#b9b9b9"
   muted: "#858585"
   coastline: "#e0e0e0"
-  friendly: "#2cbb69"
-  opposing: "#df7c35"
-  neutral: "#6799d5"
+  friendly: "#6799d5"
+  hostile: "#e2523f"
+  neutral: "#2cbb69"
 typography:
   body:
     fontFamily: "IBM Plex Mono, monospace"
@@ -51,12 +51,14 @@ The supplied reference is the visual authority. The work surface is a black void
 
 - Achromatic terrain, ocean and interface chrome.
 - Bright shorelines, restrained contours and a fine distance grid.
-- Green, orange and blue reserved for unit affiliation.
+- Blue (friendly), red (hostile) and green (neutral) reserved for affiliation, on assets and facilities alike.
 - Compact controls, narrow inspector and optional roster.
 
 ## Colors
 
 The scene remains neutral. Land shading comes from elevation, slope and neutral lighting; water is charcoal. White coastline outlines separate islands from sea. Affiliation colors identify friendly, opposing and neutral units across markers, routes and stems.
+
+Interior contours blend into their surfaces: soft dark gray on land and subdued mid-gray over water, with low opacity and only a modest emphasis on major levels. Keep them secondary to relief, labels and units. Reserve bright linework for the coastline rather than seabed contours.
 
 Terrain, seabed and asset altitudes use true 1:1 vertical scale. One scene unit equals one metre in every direction. Preserve source heights and slopes; do not exaggerate mountains for visual drama.
 
@@ -70,7 +72,7 @@ IBM Plex Mono carries operational labels and measurements with tabular numerals.
 
 ## Layout
 
-The terrain is the dominant work area. The default roster is collapsed, while a narrow right inspector exposes the selected platform. The top transport row controls the shared clock and scenario. The lower event strip can expand without replacing the map. Narrow layouts use temporary side panels while keeping map navigation available.
+The terrain is the dominant work area. One command bar carries everything global: scenario on the left, transport and the single clock (elapsed T+ and exercise Zulu time) in the centre, assets, layers, connection and help on the right. View tools (zoom, seabed cutaway, top-down, center) sit on the map toolbar. Run state and any camera anchor show at the top left of the map. The lower event strip is the only bottom row and can expand without replacing the map. The roster is collapsed by default; a narrow right inspector exposes the selection in collapsible sections. Display layers are grouped as Labels, Map, Facilities, Planning and Assets. Narrow layouts use temporary side panels while keeping map navigation available.
 
 ## Elevation & Depth
 
@@ -78,7 +80,7 @@ Use flat panels separated by single gray rules. Popovers alone have a soft offse
 
 ## Shapes
 
-Controls are compact rectangles with nearly square corners. Map annotations are thin vector symbols. The circular grid boundary and subtle lower rim distinguish the theater from its black surroundings. Position the lower rim 50 m below the minimum source elevation so it stays beneath the seabed when terrain packs change.
+Controls are compact rectangles with nearly square corners. Map annotations are thin outline symbols in MIL-STD-2525D / APP-6D style: frame shape gives affiliation (friendly rectangle, circle or dome; hostile diamond; neutral square) and battle dimension (air frames open below, subsurface open above); a bar on top marks a fixed installation. The legend shows the frames, not colour dots, and the roster and inspector reuse the map symbol. The circular grid boundary and subtle lower rim distinguish the theater from its black surroundings. Position the lower rim 50 m below the minimum source elevation so it stays beneath the seabed when terrain packs change.
 
 ## Components
 

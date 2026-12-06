@@ -21,7 +21,7 @@ Represent air, surface, underwater and ground assets in one interactive 3D coast
 - Real Lofoten land elevations and sourced Kartverket 50 m bathymetry, with explicit no-data gaps and retained provenance.
 - National laser-DTM land tiles at approximately 3.55 m spacing, with adaptive close-up geometry and matching contours. The 14.2 m physics grid is separate from display detail.
 - Tactical asset symbols at every zoom level; focus and follow use their physical positions without vehicle meshes.
-- Current motion is kinematic. Sensor coverage is a visual radius. New physical and behavioral systems can be registered in the engine.
+- Motion is physics-based per domain (fixed-wing and rotary flight, displacement hulls and submarines, wheeled vehicles) with scenario wind, current and sea state. Sensor coverage is still a visual radius. New physical and behavioral systems can be registered in the engine.
 - Local operation with no map API keys or terrain downloads at runtime.
 
 ## Brand Commitments
