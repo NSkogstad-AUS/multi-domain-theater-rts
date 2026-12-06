@@ -235,25 +235,82 @@ export function AssetInspector({
             <dd>{a.heading.toFixed(0).padStart(3, "0")}°</dd>
           </div>
           <div>
-            <dt>Ground speed</dt>
+            <dt>
+              {a.domain === "air"
+                ? "True airspeed"
+                : a.domain === "ground"
+                  ? "Speed"
+                  : "Speed through water"}
+            </dt>
             <dd>
               {(a.speed * 1.94384).toFixed(1)} kn{" "}
               <span>/ {a.speed.toFixed(1)} m/s</span>
             </dd>
           </div>
+          {a.velocity && (
+            <>
+              <div>
+                <dt>Ground speed / track</dt>
+                <dd>
+                  {(Math.hypot(a.velocity[0], a.velocity[1]) * 1.94384).toFixed(
+                    1,
+                  )}{" "}
+                  kn{" "}
+                  <span>
+                    /{" "}
+                    {(
+                      ((Math.atan2(a.velocity[0], a.velocity[1]) * 180) /
+                        Math.PI +
+                        360) %
+                      360
+                    )
+                      .toFixed(0)
+                      .padStart(3, "0")}
+                    °
+                  </span>
+                </dd>
+              </div>
+              {(a.domain === "air" || a.domain === "subsurface") && (
+                <div>
+                  <dt>Vertical speed</dt>
+                  <dd>
+                    {a.velocity[2] >= 0 ? "+" : "−"}
+                    {Math.abs(a.velocity[2]).toFixed(1)} m/s
+                  </dd>
+                </div>
+              )}
+            </>
+          )}
+          {a.pitch !== undefined && a.roll !== undefined && (
+            <div>
+              <dt>Pitch / roll</dt>
+              <dd>
+                {a.pitch.toFixed(1)}° <span>/ {a.roll.toFixed(1)}°</span>
+              </dd>
+            </div>
+          )}
+          {a.throttle !== undefined && (
+            <div>
+              <dt>Power demand</dt>
+              <dd>{(a.throttle * 100).toFixed(0)}%</dd>
+            </div>
+          )}
           <div>
             <dt>Fuel / energy</dt>
             <dd>{a.fuel.toFixed(1)}%</dd>
           </div>
         </dl>
-      </section>
-      <section className="inspector-section">
-        <div className="section-label">
-          <h3>Orders</h3>
-          <span>
-            {world.running ? "Simulation running" : "Simulation paused"}
-          </span>
-        </div>
+      </Section>
+      <Section
+        title="Orders"
+        aside={
+          <>
+            <span>
+              {world.running ? "Simulation running" : "Simulation paused"}
+            </span>
+          </>
+        }
+      >
         <div className="order-buttons">
           <button
             disabled={!enabled || a.holding}

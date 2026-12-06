@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TerrainData, TerrainPyramid, World } from "./types";
-import { worldStateKey } from "./types";
+import type { TerrainData, TerrainPyramid, World, WorldMotion } from "./types";
+import { applyMotion, worldStateKey } from "./types";
 
 export function useWorld() {
   const [world, setWorld] = useState<World | null>(null);
@@ -9,6 +9,7 @@ export function useWorld() {
   const [stale, setStale] = useState(true);
   const sensorTime = useRef(-Infinity);
   const latestState = useRef("");
+  const latestWorld = useRef<World | null>(null);
   const ws = useRef<WebSocket | null>(null);
   useEffect(() => {
     let stopped = false;
@@ -42,7 +43,21 @@ export function useWorld() {
             const state = worldStateKey(packet);
             if (state !== latestState.current) {
               latestState.current = state;
+              latestWorld.current = packet;
               setWorld(packet);
+            }
+          }
+          if (packet.type === "motion" && latestWorld.current) {
+            sensorTime.current = packet.sensor_time;
+            setStale(Date.now() / 1000 - sensorTime.current > 2);
+            const next = applyMotion(
+              latestWorld.current,
+              packet as WorldMotion,
+            );
+            if (next) {
+              latestState.current = worldStateKey(next);
+              latestWorld.current = next;
+              setWorld(next);
             }
           }
           if (packet.type === "error") setError(packet.message);

@@ -34,7 +34,29 @@ export type Asset = AssetSpec & {
   holding: boolean;
   waypoint: number;
   route: Position[];
+  /** Ground-relative [east, north, up] m/s. Absent from older gateways. */
+  velocity?: Position;
+  /** Degrees: nose-up and right-wing-down positive. */
+  pitch?: number;
+  roll?: number;
+  /** Propulsion demand 0–1. */
+  throttle?: number;
 };
+/** Per-tick asset state; merged onto the last full world frame. */
+export type AssetMotion = Pick<
+  Asset,
+  | "position"
+  | "velocity"
+  | "heading"
+  | "speed"
+  | "pitch"
+  | "roll"
+  | "throttle"
+  | "fuel"
+  | "status"
+  | "holding"
+  | "waypoint"
+>;
 export type ReferencePlace = {
   id?: string;
   name: string;
@@ -172,6 +194,7 @@ export type TerrainData = {
 export type World = {
   type: "world";
   run_id: string;
+  static_id?: string;
   state_id?: string;
   seq: number;
   generation: number;
@@ -205,6 +228,48 @@ export type ViewOptions = {
   threats: boolean;
   domains: Record<Domain, boolean>;
 };
+/** Motion frames carry only per-tick fields while static content is unchanged. */
+export type WorldMotion = Pick<
+  World,
+  | "run_id"
+  | "static_id"
+  | "state_id"
+  | "seq"
+  | "generation"
+  | "tick"
+  | "time"
+  | "running"
+  | "rate"
+  | "harbour"
+  | "events"
+  | "sensor_time"
+  | "sent_at"
+  | "replay"
+> & {
+  type: "motion";
+  /** Asset field names, in the order of each row in `assets`. */
+  fields: (keyof AssetMotion)[];
+  assets: unknown[][];
+};
+/** Apply a motion frame, or return null when it belongs to another full frame. */
+export function applyMotion(world: World, motion: WorldMotion): World | null {
+  if (
+    !motion.static_id ||
+    world.static_id !== motion.static_id ||
+    world.assets.length !== motion.assets.length
+  )
+    return null;
+  const { type: _, fields: names, assets: rows, ...fields } = motion;
+  return {
+    ...world,
+    ...fields,
+    assets: world.assets.map((asset, i) => {
+      const next: Record<string, unknown> = { ...asset };
+      names.forEach((name, j) => (next[name] = rows[i][j]));
+      return next as Asset;
+    }),
+  };
+}
 export function worldStateKey(world: World) {
   if (world.state_id) return JSON.stringify([world.run_id, world.state_id]);
   // Older/reference gateways have no state token. Ignore only freshness fields
