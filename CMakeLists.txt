@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.20)
+project(underwater_survey LANGUAGES CXX)
+add_executable(survey_sim sim/main.cpp)
+target_compile_features(survey_sim PRIVATE cxx_std_20)
+target_compile_options(survey_sim PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(theater_sim sim/theater/main.cpp sim/theater/world.cpp sim/theater/navigation.cpp)
+target_include_directories(theater_sim PRIVATE sim/vendor)
+target_compile_features(theater_sim PRIVATE cxx_std_20)
+target_compile_options(theater_sim PRIVATE -Wall -Wextra -Wpedantic)
