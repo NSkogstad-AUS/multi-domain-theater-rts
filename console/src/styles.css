@@ -41,7 +41,7 @@ button {
   color: var(--text);
   border: 1px solid #334149;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 13px;
   cursor: pointer;
   white-space: nowrap;
   transition:
@@ -85,7 +85,7 @@ textarea {
   border-radius: 3px;
   background: #0e151a;
   color: #d4dfe0;
-  font-size: 11px;
+  font-size: 13px;
   caret-color: var(--green);
 }
 input::placeholder,
@@ -99,7 +99,7 @@ input[type="checkbox"] {
   cursor: pointer;
 }
 label {
-  font-size: 11px;
+  font-size: 13px;
   color: #a6b8bf;
 }
 textarea {
@@ -121,16 +121,16 @@ h3 {
   font-weight: 550;
 }
 h1 {
-  font-size: 13px;
+  font-size: 15px;
 }
 h2 {
-  font-size: 13px;
+  font-size: 15px;
 }
 h3 {
-  font-size: 11px;
+  font-size: 13px;
 }
 p {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.75;
   color: var(--muted);
 }
@@ -139,7 +139,7 @@ a {
 }
 kbd {
   font-family: inherit;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1;
   padding: 3px 4px;
   border: 1px solid #48575b;
@@ -189,12 +189,12 @@ kbd {
   color: #9bb8b1;
 }
 .brand strong {
-  font-size: 13px;
+  font-size: 15px;
   letter-spacing: 0.13em;
   font-weight: 550;
 }
 .brand > span {
-  font-size: 10px;
+  font-size: 12px;
   color: #91a1a9;
   margin-left: 13px;
   padding-left: 21px;
@@ -206,7 +206,7 @@ kbd {
   gap: 17px;
 }
 .prototype-label {
-  font-size: 9px;
+  font-size: 12px;
   color: #93a3aa;
   letter-spacing: 0.08em;
 }
@@ -239,7 +239,7 @@ kbd {
   border-color: #395c4b;
   color: #b9ebd1;
   min-height: 27px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .run-button.running {
   background: #28332d;
@@ -261,14 +261,14 @@ kbd {
   min-height: 24px;
   padding: 4px 7px;
   color: #a6b5bd;
-  font-size: 10px;
+  font-size: 12px;
 }
 .rate-control button.active {
   background: #35453f;
   color: #cfeddd;
 }
 .sim-time {
-  font-size: 12px;
+  font-size: 14px;
   letter-spacing: 0.04em;
   color: #d7e0de;
   min-width: 70px;
@@ -277,7 +277,7 @@ kbd {
   height: 27px;
   background: #1d282e;
   border-color: #35464e;
-  font-size: 11px;
+  font-size: 13px;
   gap: 10px;
 }
 .transport-status {
@@ -285,7 +285,7 @@ kbd {
   align-items: center;
   gap: 6px;
   color: #9aadb5;
-  font-size: 10px;
+  font-size: 12px;
 }
 .link-dot {
   width: 5px;
@@ -299,7 +299,7 @@ kbd {
   background: #76bc9b;
 }
 .utc-clock {
-  font-size: 10px;
+  font-size: 12px;
   padding-left: 17px;
   margin-left: 10px;
   border-left: 1px solid #39464e;
@@ -329,11 +329,11 @@ kbd {
   padding: 0 16px;
 }
 .panel-title h2 {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
 }
 .count-badge {
-  font-size: 10px;
+  font-size: 12px;
   background: #28333b;
   color: #a8bbc3;
   padding: 3px 6px;
@@ -351,7 +351,7 @@ kbd {
 }
 .roster-search input {
   padding: 8px 8px 8px 29px;
-  font-size: 10px;
+  font-size: 12px;
   background: #0e151a;
   border-color: #2e3b43;
 }
@@ -391,12 +391,12 @@ kbd {
   border-bottom: 1px solid #202b32;
 }
 .domain-heading h3 {
-  font-size: 10px;
+  font-size: 12px;
   color: #a8b8bf;
   flex: 1;
 }
 .domain-heading > span {
-  font-size: 9px;
+  font-size: 12px;
   color: #8d9fa9;
 }
 .unit-row {
@@ -438,13 +438,13 @@ kbd {
   flex: 1;
 }
 .unit-copy strong {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 550;
   letter-spacing: 0.025em;
   color: #c4d5d7;
 }
 .unit-copy > span {
-  font-size: 8px;
+  font-size: 11px;
   color: #8c9fa8;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -477,7 +477,7 @@ kbd {
 .empty-list {
   padding: 24px 16px;
   color: #9aadb6;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.7;
 }
 .theater-main {
@@ -506,12 +506,12 @@ kbd {
   min-width: 0;
 }
 .scene-toolbar h1 {
-  font-size: 12px;
+  font-size: 14px;
   letter-spacing: -0.01em;
 }
 .scene-toolbar > div:first-child > span {
   color: #91a5af;
-  font-size: 9px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .subtle-separator {
@@ -523,7 +523,7 @@ kbd {
   gap: 5px;
 }
 .scene-tools > button {
-  font-size: 9px;
+  font-size: 12px;
   padding: 5px 7px;
   min-height: 26px;
   background: transparent;
@@ -611,12 +611,12 @@ kbd {
   padding-top: 1px;
 }
 .marker-name {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.045em;
   font-weight: 550;
 }
 .marker-detail {
-  font-size: 7px;
+  font-size: 10px;
   letter-spacing: 0.02em;
   white-space: nowrap;
   opacity: 0.9;
@@ -628,7 +628,7 @@ kbd {
   position: absolute;
   top: 0;
   left: 0;
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.24em;
   color: #aec0bd90;
   white-space: nowrap;
@@ -645,7 +645,7 @@ kbd {
   align-items: center;
   gap: 14px;
   color: #8ba2ac;
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.07em;
   pointer-events: none;
 }
@@ -680,7 +680,7 @@ kbd {
   pointer-events: none;
 }
 .map-compass > span {
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.05em;
 }
 .map-navigation {
@@ -715,7 +715,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 15px;
-  font-size: 8px;
+  font-size: 11px;
   color: #a2b5bd;
   pointer-events: none;
 }
@@ -748,7 +748,7 @@ kbd {
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  font-size: 7px;
+  font-size: 10px;
   color: #8a9ca5;
   pointer-events: none;
 }
@@ -765,7 +765,7 @@ kbd {
   border: 1px solid #2d424b;
   border-radius: 4px;
   color: #9eb5bf;
-  font-size: 9px;
+  font-size: 12px;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -780,17 +780,17 @@ kbd {
   background: #17262aeb;
   border: 1px solid #385049;
   border-radius: 4px;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--team);
 }
 .selection-chip strong {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   font-weight: 550;
 }
 .selection-chip > button:not(.icon-button) {
   min-height: 24px;
-  font-size: 9px;
+  font-size: 12px;
   padding: 4px 6px;
   background: #22392f;
   border-color: #3c5a4a;
@@ -798,7 +798,7 @@ kbd {
 }
 .selection-chip kbd {
   padding: 2px 3px;
-  font-size: 8px;
+  font-size: 11px;
 }
 .scene-loading {
   position: absolute;
@@ -812,13 +812,13 @@ kbd {
 }
 .scene-loading h2 {
   color: #c1d3d6;
-  font-size: 14px;
+  font-size: 16px;
 }
 .scene-loading p {
   max-width: 280px;
   text-align: center;
   color: #8ca4ae;
-  font-size: 11px;
+  font-size: 13px;
 }
 .event-dock {
   border-top: 1px solid var(--line);
@@ -834,7 +834,7 @@ kbd {
   border: 0;
   border-radius: 0;
   padding: 7px 16px;
-  font-size: 9px;
+  font-size: 12px;
   color: #9fb0b8;
   gap: 8px;
 }
@@ -847,7 +847,7 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
   margin-left: 14px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 400;
 }
 .event-rows {
@@ -861,7 +861,7 @@ kbd {
   gap: 20px;
   padding: 7px 16px;
   border-bottom: 1px solid #233039;
-  font-size: 9px;
+  font-size: 12px;
   color: #9bb0b8;
 }
 .event-rows time {
@@ -881,7 +881,7 @@ kbd {
   justify-content: space-between;
   padding: 0 17px;
   border-bottom: 1px solid var(--line);
-  font-size: 10px;
+  font-size: 12px;
   color: #aabcc5;
 }
 .asset-identity {
@@ -901,18 +901,18 @@ kbd {
   background: #1a2d27;
 }
 .asset-identity h2 {
-  font-size: 15px;
+  font-size: 17px;
   letter-spacing: 0.025em;
   font-weight: 500;
 }
 .asset-id {
-  font-size: 8px;
+  font-size: 11px;
   color: #89a297;
   display: block;
   margin-top: 6px;
 }
 .asset-class {
-  font-size: 10px;
+  font-size: 12px;
   padding: 14px 17px 0;
   color: #92a6af;
 }
@@ -921,7 +921,7 @@ kbd {
   align-items: center;
   gap: 5px;
   padding: 12px 17px 0;
-  font-size: 9px;
+  font-size: 12px;
   color: #9dafb6;
 }
 .state-label {
@@ -935,7 +935,7 @@ kbd {
   padding: 18px 17px;
 }
 .inspector-actions > button {
-  font-size: 10px;
+  font-size: 12px;
   padding: 7px 8px;
   flex: 1;
 }
@@ -949,7 +949,7 @@ kbd {
   border-color: #668f77;
 }
 .inspector-actions kbd {
-  font-size: 8px;
+  font-size: 11px;
   border-color: #4f7962;
   color: #c3d8c9;
   margin-left: 1px;
@@ -960,7 +960,7 @@ kbd {
 }
 .inspector-section > h3,
 .section-label h3 {
-  font-size: 10px;
+  font-size: 12px;
   color: #c4d3d6;
   font-weight: 600;
 }
@@ -975,7 +975,7 @@ kbd {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.3;
 }
 .data-list dt {
@@ -986,11 +986,11 @@ kbd {
   margin: 0;
   color: #bed1d4;
   text-align: right;
-  font-size: 9px;
+  font-size: 12px;
 }
 .data-list dd > span {
   color: #7e989e;
-  font-size: 8px;
+  font-size: 11px;
 }
 .section-label {
   display: flex;
@@ -999,7 +999,7 @@ kbd {
   gap: 8px;
 }
 .section-label > span {
-  font-size: 8px;
+  font-size: 11px;
   color: #93a397;
 }
 .order-buttons {
@@ -1008,7 +1008,7 @@ kbd {
   margin-top: 15px;
 }
 .order-buttons button {
-  font-size: 9px;
+  font-size: 12px;
   flex: 1;
   padding: 6px 7px;
 }
@@ -1020,7 +1020,7 @@ kbd {
 }
 .speed-form label {
   position: relative;
-  font-size: 9px;
+  font-size: 12px;
   flex: 1;
 }
 .speed-form label span {
@@ -1029,12 +1029,12 @@ kbd {
 }
 .speed-form input {
   margin-top: 7px;
-  font-size: 10px;
+  font-size: 12px;
   padding: 7px;
 }
 .speed-form button {
   min-height: 29px;
-  font-size: 9px;
+  font-size: 12px;
   padding: 5px 12px;
 }
 .text-button {
@@ -1042,13 +1042,13 @@ kbd {
   border-color: transparent;
   padding: 0;
   min-height: 17px;
-  font-size: 9px;
+  font-size: 12px;
   color: #8fb9a7;
 }
 .route-summary {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
+  font-size: 12px;
   color: #8fa7af;
   margin-top: 13px;
 }
@@ -1064,7 +1064,7 @@ kbd {
   border-top: 1px solid #28343c;
   padding: 8px 0;
   color: #8da6af;
-  font-size: 9px;
+  font-size: 12px;
 }
 .waypoint-list li.current {
   color: #b5d8c4;
@@ -1077,7 +1077,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 8px;
+  font-size: 11px;
   width: 16px;
   height: 16px;
   border: 1px solid #3b5059;
@@ -1092,16 +1092,16 @@ kbd {
   margin-top: 15px;
 }
 .route-editor label {
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.5;
 }
 .route-editor textarea {
   font-family: ui-monospace, monospace;
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 8px;
 }
 .route-editor p {
-  font-size: 9px;
+  font-size: 12px;
   margin-top: 8px;
 }
 .route-editor > div {
@@ -1111,15 +1111,15 @@ kbd {
   margin-top: 12px;
 }
 .route-editor button {
-  font-size: 9px;
+  font-size: 12px;
 }
 .profile-description {
   margin-top: 10px;
-  font-size: 10px;
+  font-size: 12px;
   color: #96aab3;
 }
 .muted-note {
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.7;
   color: #8b9fa8;
   margin-top: 12px;
@@ -1128,7 +1128,7 @@ kbd {
   padding: 8px 17px 20px;
 }
 .danger-button {
-  font-size: 9px;
+  font-size: 12px;
   color: #cf9d8b;
   background: transparent;
   border-color: #664a3f;
@@ -1146,13 +1146,13 @@ kbd {
   letter-spacing: -0.03em;
 }
 .scenario-overview .scenario-subtitle {
-  font-size: 9px;
+  font-size: 12px;
   color: #7ea592;
   margin-top: 10px;
   margin-bottom: 17px;
 }
 .scenario-overview p {
-  font-size: 10px;
+  font-size: 12px;
 }
 .overview-domain-counts {
   margin: 24px 0 28px;
@@ -1166,23 +1166,23 @@ kbd {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
   color: #8fa9a8;
-  font-size: 10px;
+  font-size: 12px;
 }
 .overview-domain-counts strong {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   color: #c7d7d5;
 }
 .scenario-overview h3 {
-  font-size: 11px;
+  font-size: 13px;
   margin-bottom: 11px;
 }
 .scenario-overview > button {
   display: flex;
   width: 100%;
   margin-top: 12px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .terrain-details {
   margin-top: 28px;
@@ -1196,7 +1196,7 @@ kbd {
   padding: 22px 17px;
 }
 .asset-form h2 {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 450;
 }
 .asset-form > p {
@@ -1204,7 +1204,7 @@ kbd {
 }
 .asset-form label {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   margin-top: 21px;
 }
 .asset-form label > input,
@@ -1234,14 +1234,14 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 15px;
-  font-size: 8px;
+  font-size: 11px;
   color: #94aaa3;
 }
 .engine-status {
   display: flex;
   gap: 7px;
   align-items: center;
-  font-size: 8px;
+  font-size: 11px;
 }
 .status-separator {
   color: #526e61;
@@ -1270,20 +1270,22 @@ kbd {
   margin-bottom: 12px;
 }
 .popover-title strong {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 550;
   color: #d2dfe0;
 }
-.layers-panel > label {
+.layers-panel > label,
+.layer-group > label {
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 10px;
+  font-size: 12px;
   color: #aec0c6;
   padding: 8px 0;
   cursor: pointer;
 }
-.layers-panel > label > span {
+.layers-panel > label > span,
+.layer-group > label > span {
   flex: 1;
 }
 .layer-separator {
@@ -1313,7 +1315,7 @@ kbd {
   display: flex;
   justify-content: space-between;
   gap: 20px;
-  font-size: 10px;
+  font-size: 12px;
 }
 .help-panel dt {
   color: #8eaaad;
@@ -1321,10 +1323,10 @@ kbd {
 .help-panel dd {
   margin: 0;
   color: #bfcec8;
-  font-size: 10px;
+  font-size: 12px;
 }
 .help-panel p {
-  font-size: 10px;
+  font-size: 12px;
   color: #a0b3b4;
   border-top: 1px solid #3c5055;
   padding-top: 14px;
@@ -1334,14 +1336,14 @@ kbd {
   min-height: 34px;
   background: #402a20;
   color: #ecc6a8;
-  font-size: 11px;
+  font-size: 13px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid #7a5038;
 }
 .library-intro {
-  font-size: 10px;
+  font-size: 12px;
   padding: 0 15px 16px;
 }
 .scenario-list {
@@ -1379,22 +1381,22 @@ kbd {
   color: #7ba493;
 }
 .scenario-thumbnail > span {
-  font-size: 9px;
+  font-size: 12px;
   color: #a9c1b6;
 }
 .scenario-card > strong {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 550;
   padding: 4px 12px 0;
 }
 .scenario-card > span:not(.scenario-thumbnail) {
-  font-size: 8px;
+  font-size: 11px;
   color: #8ba8ab;
   padding: 0 12px;
   line-height: 1.6;
 }
 .scenario-card p {
-  font-size: 9px;
+  font-size: 12px;
   padding: 0 12px;
   color: #91a9b2;
 }
@@ -1414,10 +1416,10 @@ kbd {
 }
 .content-actions > button {
   justify-content: flex-start;
-  font-size: 10px;
+  font-size: 12px;
 }
 .content-actions p {
-  font-size: 9px;
+  font-size: 12px;
   margin-top: 6px;
 }
 .visually-hidden {
@@ -1434,17 +1436,17 @@ kbd {
   }
   .unit-copy > span {
     max-width: 176px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .unit-copy strong {
-    font-size: 11px;
+    font-size: 13px;
   }
   .unit-row {
     min-height: 53px;
   }
   .data-list > div,
   .data-list dd {
-    font-size: 10px;
+    font-size: 12px;
   }
   .inspector-section {
     padding: 20px;
@@ -1453,17 +1455,17 @@ kbd {
     padding: 24px 20px 0;
   }
   .marker-name {
-    font-size: 10px;
+    font-size: 12px;
   }
   .marker-detail {
-    font-size: 8px;
+    font-size: 11px;
   }
   .scene-toolbar {
     height: 58px;
     min-height: 58px;
   }
   .scene-toolbar h1 {
-    font-size: 13px;
+    font-size: 15px;
   }
 }
 @media (max-width: 1200px) {
@@ -1484,7 +1486,7 @@ kbd {
     margin: 0 5px;
   }
   .transport-status {
-    font-size: 9px;
+    font-size: 12px;
   }
   .utc-clock {
     display: none;
@@ -1497,20 +1499,20 @@ kbd {
     display: none;
   }
   .terrain-credit {
-    font-size: 6px;
+    font-size: 9px;
   }
   .map-legend {
     gap: 9px;
   }
   .inspect-hint {
-    font-size: 8px;
+    font-size: 11px;
     padding: 8px;
   }
   .inspector-actions {
     padding: 15px 12px;
   }
   .inspector-actions > button {
-    font-size: 9px;
+    font-size: 12px;
   }
   .inspector-section {
     padding: 15px 12px;
@@ -1524,7 +1526,7 @@ kbd {
     padding-right: 12px;
   }
   .asset-identity h2 {
-    font-size: 14px;
+    font-size: 16px;
   }
   .overview-domain-counts {
     margin: 20px 0;
@@ -1557,7 +1559,7 @@ kbd {
     max-width: 111px;
   }
   .brand > span {
-    font-size: 9px;
+    font-size: 12px;
   }
   .transport-status > span:not(.link-dot) {
     display: none;
@@ -1566,19 +1568,19 @@ kbd {
     padding: 0 13px;
   }
   .prototype-label {
-    font-size: 8px;
-  }
-  .scene-toolbar h1 {
     font-size: 11px;
   }
+  .scene-toolbar h1 {
+    font-size: 13px;
+  }
   .scene-toolbar > div:first-child > span {
-    font-size: 8px;
+    font-size: 11px;
   }
   .map-legend {
-    font-size: 7px;
+    font-size: 10px;
   }
   .terrain-credit {
-    font-size: 6px;
+    font-size: 9px;
   }
   .scene-container {
     min-height: 350px;
@@ -1651,11 +1653,11 @@ kbd {
     padding: 8px 3px;
   }
   .unit-copy strong {
-    font-size: 9px;
+    font-size: 12px;
   }
   .unit-copy > span {
     max-width: 105px;
-    font-size: 7px;
+    font-size: 10px;
   }
   .unit-focus {
     width: 21px;
@@ -1666,7 +1668,7 @@ kbd {
     left: 10px;
     min-height: 26px;
     margin: 0;
-    font-size: 9px;
+    font-size: 12px;
     padding: 4px 8px;
   }
   .brand > span {
@@ -1688,7 +1690,7 @@ kbd {
     display: none;
   }
   .scenario-button {
-    font-size: 9px;
+    font-size: 12px;
     max-width: 145px;
     padding: 5px 7px;
     gap: 5px;
@@ -1708,14 +1710,14 @@ kbd {
     gap: 1px;
   }
   .rate-control button {
-    font-size: 9px;
+    font-size: 12px;
     padding: 4px;
   }
   .toolbar-divider {
     margin: 0 3px;
   }
   .sim-time {
-    font-size: 10px;
+    font-size: 12px;
     min-width: 58px;
   }
   .scene-toolbar {
@@ -1724,7 +1726,7 @@ kbd {
     padding: 0 11px;
   }
   .scene-toolbar > div:first-child > span {
-    font-size: 7px;
+    font-size: 10px;
   }
   .scene-tools {
     gap: 1px;
@@ -1736,7 +1738,7 @@ kbd {
   .view-state {
     left: 12px;
     top: 12px;
-    font-size: 6px;
+    font-size: 9px;
     gap: 9px;
   }
   .map-compass {
@@ -1754,26 +1756,26 @@ kbd {
   .map-legend {
     left: 10px;
     bottom: 11px;
-    font-size: 6px;
+    font-size: 9px;
     gap: 9px;
   }
   .terrain-credit {
     right: 10px;
     bottom: 10px;
-    font-size: 5px;
+    font-size: 9px;
   }
   .inspect-hint {
     bottom: 40px;
     max-width: 95%;
-    font-size: 7px;
+    font-size: 10px;
     padding: 7px;
     gap: 5px;
   }
   .asset-marker .marker-name {
-    font-size: 8px;
+    font-size: 11px;
   }
   .asset-marker .marker-detail {
-    font-size: 6px;
+    font-size: 9px;
   }
   .marker-symbol,
   .marker-symbol svg {
@@ -1781,16 +1783,16 @@ kbd {
     height: 19px;
   }
   .place-label {
-    font-size: 7px;
+    font-size: 10px;
   }
   .status-bar {
-    font-size: 6px;
+    font-size: 9px;
     padding: 0 9px;
     height: 22px;
     min-height: 22px;
   }
   .engine-status {
-    font-size: 6px;
+    font-size: 9px;
     gap: 5px;
   }
   .status-separator {
@@ -1805,25 +1807,25 @@ kbd {
     left: 10px;
     bottom: 40px;
     padding: 4px 5px;
-    font-size: 8px;
+    font-size: 11px;
   }
   .selection-chip strong {
-    font-size: 8px;
+    font-size: 11px;
   }
   .event-dock-header {
     min-height: 28px;
-    font-size: 8px;
+    font-size: 11px;
     padding: 5px 10px;
   }
   .latest-event {
-    font-size: 7px;
+    font-size: 10px;
     margin-left: 6px;
   }
   .event-rows {
     height: 80px;
   }
   .event-rows > div {
-    font-size: 8px;
+    font-size: 11px;
     gap: 12px;
   }
   .layers-panel {

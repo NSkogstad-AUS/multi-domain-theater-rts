@@ -19,7 +19,7 @@ button {
   color: #a8a8a8;
   border-color: #3e3e3e;
   border-radius: 1px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   min-height: 24px;
   padding: 4px 7px;
@@ -41,7 +41,7 @@ textarea {
   border-color: #414141;
   border-radius: 1px;
   color: #c0c0c0;
-  font-size: 10px;
+  font-size: 12px;
   padding: 6px 7px;
 }
 input::placeholder,
@@ -90,12 +90,12 @@ kbd {
 }
 .brand strong {
   font-family: "Inter Variable", sans-serif;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.035em;
   font-weight: 650;
 }
 .brand > span {
-  font-size: 8px;
+  font-size: 11px;
   color: #656565;
   border-left: 1px solid #bdbdbd;
   padding-left: 12px;
@@ -106,7 +106,7 @@ kbd {
   text-decoration: none;
 }
 .prototype-label {
-  font-size: 8px;
+  font-size: 11px;
   color: #666;
   letter-spacing: 0.02em;
 }
@@ -148,7 +148,7 @@ kbd {
   border-color: #464646;
   color: #b2b2b2;
   background: #2b2b2b;
-  font-size: 9px;
+  font-size: 12px;
   padding: 2px 5px;
 }
 .run-button svg {
@@ -161,7 +161,7 @@ kbd {
   margin: 0 6px;
 }
 .rate-control button {
-  font-size: 9px;
+  font-size: 12px;
   padding: 2px 5px;
   min-height: 19px;
   border-color: #444;
@@ -172,7 +172,7 @@ kbd {
   color: #ddd;
 }
 .sim-time {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0.01em;
   min-width: 65px;
 }
@@ -180,7 +180,7 @@ kbd {
   height: 20px;
   min-height: 20px;
   padding: 2px 7px;
-  font-size: 9px;
+  font-size: 12px;
   border-color: #454545;
   background: #292929;
 }
@@ -189,20 +189,20 @@ kbd {
   height: 11px;
 }
 .transport-status {
-  font-size: 8px;
+  font-size: 11px;
   color: #8c8c8c;
   gap: 7px;
 }
 .transport-status > button {
   min-height: 19px;
-  font-size: 9px;
+  font-size: 12px;
   padding: 2px 5px;
   background: #292929;
   border-color: #444;
   margin-right: 10px;
 }
 .utc-clock {
-  font-size: 8px;
+  font-size: 11px;
   border-color: #484848;
   color: #969696;
   padding-left: 10px;
@@ -214,10 +214,10 @@ kbd {
   background: #3c9a61;
 }
 .work-area {
-  grid-template-columns: 215px minmax(0, 1fr) 280px;
+  grid-template-columns: 260px minmax(0, 1fr) 340px;
 }
 .roster-collapsed .work-area {
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 340px;
 }
 .roster-collapsed .roster-panel {
   display: none;
@@ -233,13 +233,13 @@ kbd {
   padding: 0 10px;
 }
 .panel-title h2 {
-  font-size: 10px;
+  font-size: 12px;
 }
 .count-badge {
   background: #303030;
   color: #999;
   border-radius: 1px;
-  font-size: 8px;
+  font-size: 11px;
 }
 .roster-search {
   margin: 0 8px 8px;
@@ -247,7 +247,7 @@ kbd {
 .roster-search input {
   background: #222;
   border-color: #383838;
-  font-size: 9px;
+  font-size: 12px;
   padding: 6px 7px 6px 26px;
 }
 .roster-search svg {
@@ -276,7 +276,7 @@ kbd {
   padding: 0 10px;
 }
 .domain-heading h3 {
-  font-size: 9px;
+  font-size: 12px;
   color: #929292;
 }
 .domain-heading > span {
@@ -299,12 +299,12 @@ kbd {
   background: #2b2b2b;
 }
 .unit-copy strong {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 0;
   color: #a6a6a6;
 }
 .unit-copy > span {
-  font-size: 7px;
+  font-size: 10px;
   color: #707070;
   max-width: 135px;
 }
@@ -320,7 +320,7 @@ kbd {
   background: #292929;
   border-color: #454545;
   color: #b0b0b0;
-  font-size: 9px;
+  font-size: 12px;
 }
 .theater-main {
   background: #000;
@@ -338,12 +338,12 @@ kbd {
   gap: 15px;
 }
 .scene-toolbar h1 {
-  font-size: 9px;
+  font-size: 12px;
   color: #b0b0b0;
   letter-spacing: 0;
 }
 .scene-toolbar > div:first-child > span {
-  font-size: 8px;
+  font-size: 11px;
   color: #707070;
 }
 .subtle-separator {
@@ -353,7 +353,7 @@ kbd {
   gap: 2px;
 }
 .scene-tools > button {
-  font-size: 8px;
+  font-size: 11px;
   min-height: 20px;
   padding: 2px 5px;
   color: #858585;
@@ -376,7 +376,7 @@ kbd {
 .view-state {
   top: 9px;
   left: 10px;
-  font-size: 7px;
+  font-size: 10px;
   color: #6e6e6e;
   gap: 12px;
   letter-spacing: 0.02em;
@@ -421,28 +421,28 @@ kbd {
 .map-legend {
   left: 10px;
   bottom: 10px;
-  font-size: 7px;
+  font-size: 10px;
   color: #888;
   gap: 12px;
 }
 .team-dot.blue {
-  background: #2cbb69;
-}
-.team-dot.red {
-  background: #df7c35;
-}
-.team-dot.neutral {
   background: #6799d5;
 }
+.team-dot.red {
+  background: #e2523f;
+}
+.team-dot.neutral {
+  background: #2cbb69;
+}
 .terrain-credit {
-  font-size: 6px;
+  font-size: 9px;
   color: #777;
   right: 10px;
   bottom: 10px;
 }
 .place-label {
   font-family: "IBM Plex Mono", monospace;
-  font-size: 8px;
+  font-size: 11px;
   color: #a4a4a475;
   letter-spacing: 0.16em;
   text-shadow: 0 1px 2px #000;
@@ -462,16 +462,20 @@ kbd {
 }
 .marker-symbol,
 .marker-symbol svg {
-  width: 19px;
-  height: 19px;
+  width: 24px;
+  height: 24px;
+}
+.asset-marker {
+  margin-left: -13px;
+  margin-top: -13px;
 }
 .marker-name {
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: 0;
 }
 .marker-detail {
-  font-size: 7px;
+  font-size: 10px;
   letter-spacing: 0;
   line-height: 1.3;
 }
@@ -493,7 +497,7 @@ kbd {
   border-radius: 1px;
   color: #9a9a9a;
   bottom: 35px;
-  font-size: 8px;
+  font-size: 11px;
   padding: 5px 8px;
 }
 .selection-chip {
@@ -506,7 +510,7 @@ kbd {
   gap: 7px;
 }
 .selection-chip strong {
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0;
 }
 .selection-chip > button:not(.icon-button) {
@@ -514,7 +518,7 @@ kbd {
   border-color: #515151;
   color: #b1b1b1;
   min-height: 20px;
-  font-size: 8px;
+  font-size: 11px;
 }
 .selection-chip kbd {
   color: #8d8d8d;
@@ -529,7 +533,7 @@ kbd {
   min-height: 29px;
   padding: 0 10px;
   border-color: #353535;
-  font-size: 9px;
+  font-size: 12px;
   color: #888;
 }
 .inspector-title .icon-button {
@@ -552,22 +556,22 @@ kbd {
   height: 22px;
 }
 .asset-identity h2 {
-  font-size: 12px;
+  font-size: 14px;
   letter-spacing: 0;
   color: #3daa65;
 }
 .asset-id {
-  font-size: 8px;
+  font-size: 11px;
   color: #7d7d7d;
   margin-top: 4px;
 }
 .asset-class {
-  font-size: 9px;
+  font-size: 12px;
   color: #8b8b8b;
   padding: 10px 10px 0;
 }
 .asset-status {
-  font-size: 8px;
+  font-size: 11px;
   color: #999;
   padding: 10px 10px 0;
 }
@@ -581,7 +585,7 @@ kbd {
 .inspector-actions > button {
   min-height: 22px;
   padding: 3px 6px;
-  font-size: 8px;
+  font-size: 11px;
 }
 .accent-button {
   background: #303030;
@@ -596,7 +600,7 @@ kbd {
 .inspector-actions kbd {
   color: #999;
   border-color: #555;
-  font-size: 7px;
+  font-size: 10px;
 }
 .inspector-section {
   padding: 11px 10px;
@@ -604,7 +608,7 @@ kbd {
 }
 .inspector-section > h3,
 .section-label h3 {
-  font-size: 9px;
+  font-size: 12px;
   color: #c0c0c0;
 }
 .data-list {
@@ -613,7 +617,7 @@ kbd {
 }
 .data-list > div,
 .data-list dd {
-  font-size: 9px;
+  font-size: 12px;
 }
 .data-list dt {
   color: #858585;
@@ -625,7 +629,7 @@ kbd {
   color: #737373;
 }
 .section-label > span {
-  font-size: 7px;
+  font-size: 10px;
   color: #777;
 }
 .order-buttons {
@@ -633,7 +637,7 @@ kbd {
   gap: 4px;
 }
 .order-buttons button {
-  font-size: 8px;
+  font-size: 11px;
   min-height: 23px;
   padding: 3px 5px;
 }
@@ -642,7 +646,7 @@ kbd {
   gap: 6px;
 }
 .speed-form label {
-  font-size: 8px;
+  font-size: 11px;
   color: #8b8b8b;
 }
 .speed-form label span {
@@ -651,28 +655,28 @@ kbd {
 .speed-form input {
   padding: 5px;
   margin-top: 5px;
-  font-size: 9px;
+  font-size: 12px;
 }
 .speed-form button {
   min-height: 25px;
-  font-size: 8px;
+  font-size: 11px;
   padding: 3px 9px;
 }
 .text-button {
   background: transparent;
   color: #939393;
-  font-size: 8px;
+  font-size: 11px;
 }
 .route-summary {
   margin-top: 10px;
-  font-size: 8px;
+  font-size: 11px;
   color: #8b8b8b;
 }
 .waypoint-list {
   margin-top: 8px;
 }
 .waypoint-list li {
-  font-size: 8px;
+  font-size: 11px;
   padding: 6px 0;
   gap: 7px;
   border-color: #303030;
@@ -687,7 +691,7 @@ kbd {
 .waypoint-number {
   width: 13px;
   height: 13px;
-  font-size: 7px;
+  font-size: 10px;
   border-color: #4d4d4d;
 }
 .waypoint-list li.current .waypoint-number {
@@ -695,19 +699,19 @@ kbd {
   border-color: #777;
 }
 .profile-description {
-  font-size: 9px;
+  font-size: 12px;
   margin-top: 8px;
   color: #868686;
 }
 .muted-note {
-  font-size: 8px;
+  font-size: 11px;
   color: #777;
 }
 .inspector-remove {
   padding: 8px 10px 14px;
 }
 .danger-button {
-  font-size: 8px;
+  font-size: 11px;
   color: #b88877;
   border-color: #5c423a;
 }
@@ -718,17 +722,17 @@ kbd {
   display: none;
 }
 .scenario-overview h2 {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 400;
   letter-spacing: 0;
   color: #b4b4b4;
 }
 .scenario-overview .scenario-subtitle {
-  font-size: 8px;
+  font-size: 11px;
   color: #777;
 }
 .scenario-overview p {
-  font-size: 9px;
+  font-size: 12px;
 }
 .overview-domain-counts {
   margin: 17px 0;
@@ -738,34 +742,34 @@ kbd {
   padding: 8px 0;
   color: #8e8e8e;
   border-color: #333;
-  font-size: 9px;
+  font-size: 12px;
 }
 .overview-domain-counts strong {
-  font-size: 10px;
+  font-size: 12px;
   color: #aaa;
 }
 .scenario-overview > button {
-  font-size: 9px;
+  font-size: 12px;
   min-height: 25px;
 }
 .terrain-details {
   border-color: #333;
 }
 .terrain-details h3 {
-  font-size: 9px;
+  font-size: 12px;
 }
 .asset-form {
   padding: 15px 10px;
 }
 .asset-form h2 {
-  font-size: 13px;
+  font-size: 15px;
 }
 .asset-form label {
-  font-size: 9px;
+  font-size: 12px;
   margin-top: 16px;
 }
 .asset-form p {
-  font-size: 9px;
+  font-size: 12px;
 }
 .content-actions {
   border-color: #333;
@@ -790,7 +794,7 @@ kbd {
   color: #aaa;
 }
 .scenario-card > strong {
-  font-size: 11px;
+  font-size: 13px;
   color: #bbb;
 }
 .scenario-card > span:not(.scenario-thumbnail) {
@@ -803,7 +807,7 @@ kbd {
   color: #aaa !important;
 }
 .library-intro {
-  font-size: 9px;
+  font-size: 12px;
 }
 .event-dock {
   background: #1b1b1b;
@@ -812,18 +816,18 @@ kbd {
 .event-dock-header {
   min-height: 24px;
   padding: 4px 10px;
-  font-size: 8px;
+  font-size: 11px;
   color: #8e8e8e;
 }
 .latest-event {
-  font-size: 8px;
+  font-size: 11px;
   color: #6e9579;
 }
 .event-rows {
   border-color: #333;
 }
 .event-rows > div {
-  font-size: 8px;
+  font-size: 11px;
   color: #999;
   border-color: #303030;
 }
@@ -835,12 +839,12 @@ kbd {
   min-height: 19px;
   background: #202020;
   border-color: #414141;
-  font-size: 7px;
+  font-size: 10px;
   padding: 0 8px;
   color: #929292;
 }
 .engine-status {
-  font-size: 7px;
+  font-size: 10px;
 }
 .status-separator {
   color: #555;
@@ -848,7 +852,7 @@ kbd {
 }
 .footer-help {
   color: #b3a940;
-  font-size: 8px;
+  font-size: 11px;
 }
 .layers-panel,
 .help-panel {
@@ -908,7 +912,7 @@ kbd {
 .roster-hint {
   margin: 0 8px 8px;
   color: #aaa;
-  font-size: 8px;
+  font-size: 11px;
 }
 .empty-list > button {
   margin-top: 10px;
@@ -920,7 +924,7 @@ kbd {
   justify-content: space-between;
   gap: 8px;
   color: #aaa;
-  font-size: 8px;
+  font-size: 11px;
 }
 .route-editor .field-error {
   color: #e6ba9c;
@@ -930,30 +934,30 @@ kbd {
 }
 @media (min-width: 1700px) {
   .work-area {
-    grid-template-columns: 230px minmax(0, 1fr) 300px;
+    grid-template-columns: 290px minmax(0, 1fr) 380px;
   }
   .roster-collapsed .work-area {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) 380px;
   }
   .unit-row {
     min-height: 42px;
   }
   .unit-copy strong {
-    font-size: 10px;
+    font-size: 12px;
   }
   .unit-copy > span {
-    font-size: 8px;
+    font-size: 11px;
     max-width: 145px;
   }
   .marker-name {
-    font-size: 10px;
+    font-size: 12px;
   }
   .marker-detail {
-    font-size: 8px;
+    font-size: 11px;
   }
   .data-list > div,
   .data-list dd {
-    font-size: 10px;
+    font-size: 12px;
   }
   .inspector-section {
     padding: 12px;
@@ -965,7 +969,7 @@ kbd {
 @media (max-width: 950px) {
   .work-area,
   .roster-collapsed .work-area {
-    grid-template-columns: minmax(0, 1fr) 250px;
+    grid-template-columns: minmax(0, 1fr) 290px;
   }
   .inspector-panel {
     display: block;
@@ -1001,10 +1005,10 @@ kbd {
   .transport-status > button {
     display: flex;
     margin-right: 0;
-    font-size: 8px;
+    font-size: 11px;
   }
   .brand > span {
-    font-size: 8px;
+    font-size: 11px;
   }
 }
 @media (max-width: 620px) {
@@ -1068,7 +1072,7 @@ kbd {
   .add-unit {
     position: static;
     margin: 8px;
-    font-size: 9px;
+    font-size: 12px;
   }
   .unit-copy > span {
     max-width: 130px;
@@ -1091,12 +1095,12 @@ kbd {
   }
   .scenario-button {
     max-width: 118px;
-    font-size: 8px;
+    font-size: 11px;
     padding: 2px 4px;
     gap: 4px;
   }
   .transport-status > button {
-    font-size: 7px;
+    font-size: 10px;
     padding: 2px 3px;
     gap: 3px;
   }
@@ -1104,7 +1108,7 @@ kbd {
     display: none;
   }
   .sim-time {
-    font-size: 8px;
+    font-size: 11px;
     min-width: 53px;
   }
   .toolbar-divider {
@@ -1120,7 +1124,7 @@ kbd {
     min-height: 19px;
   }
   .rate-control button {
-    font-size: 8px;
+    font-size: 11px;
     padding: 2px 3px;
   }
   .status-bar {
@@ -1128,14 +1132,14 @@ kbd {
     min-height: 19px;
   }
   .selection-chip {
-    font-size: 7px;
+    font-size: 10px;
     bottom: 27px;
   }
   .asset-marker .marker-name {
-    font-size: 8px;
+    font-size: 11px;
   }
   .asset-marker .marker-detail {
-    font-size: 6px;
+    font-size: 9px;
   }
   .marker-symbol,
   .marker-symbol svg {
@@ -1207,13 +1211,13 @@ button.place-label.symbol-only:is(:hover, :focus-visible, .site-active)
   margin-top: 12px;
 }
 .inspector-section > p {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.65;
   color: #aaa;
 }
 button.reference-site {
-  margin-left: -11px;
-  margin-top: -11px;
+  margin-left: -15.5px;
+  margin-top: -15.5px;
 }
 button.geographic-label {
   margin-left: 0;
@@ -1229,7 +1233,7 @@ button.geographic-label {
   max-width: min(360px, 80%);
   color: #ddd;
   background: #191919;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
 }
 .map-detail-status:empty {
@@ -1244,7 +1248,7 @@ button.geographic-label {
 
 .place-label.city-label {
   color: #ececec;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   text-shadow:
