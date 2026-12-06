@@ -95,6 +95,36 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
     send = shared.TheaterIntegrationTests.send
     receive = shared.TheaterIntegrationTests.receive
 
+    async def test_harbour_orders_pause_step_reset_and_invalid_import_are_atomic(self):
+        await self.send('load_scenario', id='kaohsiung-harbour')
+        first = await self.receive(lambda p: p.get('harbour', {}).get('stage') == 'ready')
+        self.assertFalse(first['running'])
+        await self.send('harbour_depart')
+        await self.receive(lambda p: p.get('type') == 'error')
+        current = await self.receive()
+        self.assertEqual(current['run_id'],first['run_id'])
+        self.assertEqual(current['harbour']['stage'],'ready')
+        await self.send('harbour_arrive')
+        await self.send('play')
+        await self.receive(lambda p: p.get('harbour', {}).get('stage') == 'arriving' and p.get('time',0) > .1)
+        await self.send('pause')
+        paused = await self.receive(lambda p: p.get('harbour', {}).get('stage') == 'arriving' and not p.get('running',True))
+        later = await self.receive(lambda p: p.get('seq',0) > paused['seq'])
+        self.assertEqual(paused['assets'],later['assets'])
+        self.assertEqual(paused['harbour'],later['harbour'])
+        await self.send('step')
+        stepped = await self.receive(lambda p: p.get('time',0) >= paused['time']+1-.001)
+        self.assertNotEqual(stepped['assets'][0]['position'],paused['assets'][0]['position'])
+        invalid = copy.deepcopy(stepped['scenario']);invalid['harbour']['structures']=None
+        await self.send('import_scenario',scenario=invalid)
+        await self.receive(lambda p: p.get('type') == 'error')
+        retained = await self.receive()
+        self.assertEqual(retained['run_id'],first['run_id'])
+        await self.send('reset')
+        reset = await self.receive(lambda p: p.get('harbour', {}).get('stage') == 'ready' and p.get('tick') == 0)
+        self.assertEqual(reset['assets'][0]['position'],first['assets'][0]['position'])
+        self.assertFalse(reset['harbour']['berthReserved'])
+
     async def test_taiwan_load_retains_regional_camera_and_sourced_references(self):
         await self.send('load_scenario', id='taiwan-strait')
         frame = await self.receive(lambda p: p.get('scenario', {}).get('id') == 'taiwan-strait')

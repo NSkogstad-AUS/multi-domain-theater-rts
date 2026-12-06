@@ -189,6 +189,8 @@ class Catalog:
             self.validate_asset(asset,self.terrains[scenario['terrain']])
             if asset['id'] in ids: raise ValueError('Duplicate asset ID')
             ids.add(asset['id'])
+        from bridge.harbour import validate_harbour
+        validate_harbour(scenario,self.definitions,self.terrains[scenario['terrain']])
         return scenario
 
     def configuration(self, scenario):
