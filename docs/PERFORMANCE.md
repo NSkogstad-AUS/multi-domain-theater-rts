@@ -21,3 +21,19 @@ uv run python tools/benchmark_backend.py --repeats 5 --output docs/backend-bench
 ```
 
 Run without other CPU-heavy tasks for more comparable samples. Re-running overwrites the raw sample file; update the table when recording new measurements.
+
+## Browser size and power
+
+The December 2026 audit found roughly 578 MiB of file contents in the former web build, including terrain import archives. The runtime-only build contains approximately 364 MiB, a reduction of about 37%, without changing runtime elevation values or removing a detail level. Approximately 1.1 MiB is frontend assets; almost all of the remainder is the full-resolution local terrain pack. The browser loads detail tiles on demand rather than downloading that complete pack at startup. The physics heightfield is still fetched as one 16 MiB file.
+
+The Taiwan Strait addition contributes about 25.7 MiB of runtime terrain: a 1,025² float32 physics grid and 341 detail tiles across five levels, up to 2,049² samples. Its physics grid downloads as approximately 4 MiB; the first detail tile is approximately 65 KiB. NOAA acquisition archives remain in the authoring workspace. The original 364 MiB figure above describes the Lofoten-only build before adding Taiwan; the combined build is approximately 390 MiB. Rendering and caching limits remain bounded independently of the regional extent.
+
+`npm run build --prefix console` copies the platform/scenario JSON, physics heightfield, current detail pyramid, metadata, source receipts and attribution. Original TIFFs, intermediate rasters and older detail revisions stay under `content/` for future imports. They are excluded from `console/dist`. Build caches, dependencies and recordings are also outside the deployed web directory. Existing recordings are retained.
+
+Rendering now uses an invalidation loop: an unchanged paused view schedules no GPU frames after camera damping and terrain loading settle, active camera animation is capped at 60 fps, and hidden tabs suspend rendering. Input, changed simulation frames, resizes and arriving terrain tiles wake the view. Running-world updates retain the same 50 Hz simulation and 10 Hz delivery; the renderer redraws when new state arrives. Asset anchoring, orbiting, cursor zoom, cutaways and full terrain detail remain available. Coverage geometry is reused while its position and range are unchanged. The WebGL context requests the browser's low-power GPU preference; the browser makes the final device selection.
+
+The frontend tracks freshness separately from meaningful world changes, so heartbeats do not rebuild paused routes, terrain or inspector state. Default browser connections opt into compact paused heartbeats; other clients retain full-frame delivery. Paused heartbeat records preserve replay sequence numbers and timestamps while taking less than 2% of a full frame in the regression scenario. Running recordings continue to store full frames, so recording growth still depends on usage.
+
+These are file-size and scheduling measurements, not measured battery savings. Device-level CPU/GPU and energy profiling is needed for a power figure.
+
+For browser hosting, the next transfer-size reduction is HTTP compression for JavaScript, CSS and binary terrain files, plus caching of revisioned tile URLs. A lossless gzip test reduced the existing 16 MiB physics heightfield to about 6.3 MiB. Configure the host to negotiate compression and send the correct `Content-Encoding`; renaming a compressed file alone will break terrain loading. This deployment setting depends on the chosen host and is not configured by the local build. Reducing terrain resolution or extent could shrink the pack further, with a corresponding loss of geographic detail.
