@@ -1,4 +1,5 @@
-use crate::world::{AssetSpec, Definition, Domain, Terrain};
+use crate::dynamics::{Environment, OVERRIDE_RANGES};
+use crate::world::{AssetSpec, Definition, Domain, Terrain, MAX_ASSETS, MAX_WAYPOINTS};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -105,6 +106,24 @@ pub fn validate_definitions(definitions: &Value) -> Result<BTreeMap<String, Defi
             d["endurance"].as_f64().unwrap() > 0. && d["acceleration"].as_f64().unwrap() > 0.,
             "Endurance and acceleration must be positive"
         );
+        if let Some(dynamics) = d.get("dynamics") {
+            let fields = dynamics.as_object().context("dynamics must be an object")?;
+            for (key, value) in fields {
+                if key == "airframe" {
+                    ensure!(
+                        d["domain"] == "air"
+                            && ["fixed-wing", "rotary"].contains(&value.as_str().unwrap_or("")),
+                        "airframe must be fixed-wing or rotary, on air platforms"
+                    );
+                    continue;
+                }
+                let (_, low, high) = OVERRIDE_RANGES
+                    .iter()
+                    .find(|r| r.0 == key)
+                    .with_context(|| format!("Unknown dynamics field {key}"))?;
+                number(value, key, *low, *high)?;
+            }
+        }
     }
     Ok(serde_json::from_value(definitions.clone())?)
 }

@@ -59,18 +59,21 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(fast['tick'],normal['tick']*16)
         self.assertEqual(fast['time'],normal['time']*16)
 
-    def test_aircraft_reaches_vertical_waypoint_before_completing(self):
+    def test_aircraft_climbs_in_an_orbit_to_its_final_waypoint(self):
+        # A fixed-wing aircraft cannot climb in place: it orbits the point at
+        # flying speed until it reaches the waypoint altitude, then holds there.
         scenario=copy.deepcopy(self.catalog.scenarios['coastal-watch'])
         scenario['assets']=[{'id':'VERTICAL','name':'Vertical climb','type':'patrol-aircraft',
             'team':'blue','position':[0,-5000,1000],'route':[[0,-5000,2000]],'loop':False}]
-        frame=run_core(self.catalog,scenario,[{'action':'step'}])[-1]
-        unit=frame['assets'][0]
+        unit=run_core(self.catalog,scenario,[{'action':'step'}])[-1]['assets'][0]
         self.assertGreater(unit['position'][2],1000)
-        self.assertLess(unit['position'][2],2000)
+        self.assertLess(unit['position'][2],1100)
         self.assertFalse(unit['holding'])
-        self.assertEqual(unit['position'][:2],[0,-5000])
-        complete=run_core(self.catalog,scenario,[{'action':'play'}],steps=3000)[-1]['assets'][0]
+        self.assertGreater(unit['speed'],90)
+        self.assertNotEqual(unit['position'][:2],[0,-5000])
+        complete=run_core(self.catalog,scenario,[{'action':'rate','value':4},{'action':'play'}],steps=3000)[-1]['assets'][0]
         self.assertTrue(complete['holding'])
+        self.assertEqual(complete['status'],'orbiting')
         self.assertAlmostEqual(complete['position'][2],2000,delta=5)
 
     def test_subsurface_altitude_stays_feasible_and_ground_follows_heightfield(self):

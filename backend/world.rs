@@ -1,10 +1,14 @@
 use crate::content;
+use crate::dynamics::{self, Environment, Kind, Model};
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 pub const DT: f64 = 0.02;
+/// Engine budgets: one tick costs ~0.2 µs per asset; frames stay under the transport limit.
+pub const MAX_ASSETS: usize = 1000;
+pub const MAX_WAYPOINTS: usize = 16000;
 pub type Position = [f64; 3];
 pub type System = fn(&mut World, f64);
 
@@ -29,6 +33,9 @@ pub struct Definition {
     pub climb_rate: f64,
     pub endurance: f64,
     pub clearance: f64,
+    pub dimensions: Position,
+    #[serde(default)]
+    pub dynamics: crate::dynamics::Overrides,
 }
 
 #[derive(Clone, Deserialize)]
@@ -65,27 +72,90 @@ pub struct Entity {
     pub platform_type: String,
     pub domain: Domain,
     pub team: String,
+    #[serde(serialize_with = "millimetres")]
     pub position: Position,
+    #[serde(serialize_with = "hundredths")]
     pub heading: f64,
+    #[serde(serialize_with = "thousandths")]
     pub speed: f64,
     pub cruise_speed: f64,
     pub max_speed: f64,
+    #[serde(serialize_with = "thousandths")]
     pub fuel: f64,
     pub status: &'static str,
     pub holding: bool,
     pub route: Vec<Position>,
     pub waypoint: usize,
     pub r#loop: bool,
+    /// Ground-relative velocity [east, north, up], m/s.
+    #[serde(serialize_with = "millimetres")]
+    pub velocity: Position,
+    /// Attitude in degrees: pitch nose-up positive, roll right-wing-down positive.
+    #[serde(serialize_with = "hundredths")]
+    pub pitch: f64,
+    #[serde(serialize_with = "hundredths")]
+    pub roll: f64,
+    /// Propulsion demand 0–1.
+    #[serde(serialize_with = "thousandths")]
+    pub throttle: f64,
     #[serde(skip)]
-    pub acceleration: f64,
+    pub model: Model,
+    /// Flight-path angle (aircraft) or pitch (submarine), radians.
     #[serde(skip)]
-    pub turn_rate: f64,
+    pub gamma: f64,
     #[serde(skip)]
-    pub climb_rate: f64,
+    pub yaw_rate: f64,
+    /// Rudder or steering angle, radians.
     #[serde(skip)]
-    pub endurance: f64,
+    pub control: f64,
+    /// Hold, orbit or station-keeping point.
     #[serde(skip)]
-    pub clearance: f64,
+    pub anchor: Option<Position>,
+}
+
+// Frames carry rounded state: shorter JSON, identical across runs. The
+// simulation itself keeps full precision.
+fn round(v: f64, scale: f64) -> f64 {
+    (v * scale).round() / scale
+}
+fn millimetres<S: serde::Serializer>(p: &Position, s: S) -> Result<S::Ok, S::Error> {
+    p.map(|v| round(v, 1000.)).serialize(s)
+}
+fn thousandths<S: serde::Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_f64(round(*v, 1000.))
+}
+fn hundredths<S: serde::Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_f64(round(*v, 100.))
+}
+
+/// Names of the per-tick entity fields, in the order of a motion row.
+pub const MOTION_FIELDS: [&str; 11] = [
+    "position", "velocity", "heading", "speed", "pitch", "roll", "throttle", "fuel", "status",
+    "holding", "waypoint",
+];
+/// One entity's per-tick state as a positional row (see `MOTION_FIELDS`).
+/// Rounding matches `Entity`, so a merged motion frame equals a full frame.
+#[derive(Serialize)]
+pub struct Moving<'a>(
+    #[serde(serialize_with = "millimetres")] Position,
+    #[serde(serialize_with = "millimetres")] Position,
+    #[serde(serialize_with = "hundredths")] f64,
+    #[serde(serialize_with = "thousandths")] f64,
+    #[serde(serialize_with = "hundredths")] f64,
+    #[serde(serialize_with = "hundredths")] f64,
+    #[serde(serialize_with = "thousandths")] f64,
+    #[serde(serialize_with = "thousandths")] f64,
+    &'a str,
+    bool,
+    usize,
+);
+impl<'a> From<&'a Entity> for Moving<'a> {
+    fn from(e: &'a Entity) -> Self {
+        Self(
+            e.position, e.velocity, e.heading, e.speed, e.pitch, e.roll, e.throttle, e.fuel,
+            e.status, e.holding, e.waypoint,
+        )
+    }
 }
 
 pub struct Terrain {
@@ -179,7 +249,12 @@ pub struct World {
     pub definitions: Value,
     typed_definitions: BTreeMap<String, Definition>,
     pub scenario: Value,
+    pub harbour: Option<crate::harbour::HarbourState>,
+    pub environment: Environment,
     pub events: Vec<Value>,
+    /// Changes when the simulation itself rewrites routes (harbour transits),
+    /// so the server knows static frame content is stale without an edit.
+    pub revision: u64,
     pub tick: u64,
     pub generation: u64,
     pub sequence: u64,
@@ -236,6 +311,15 @@ impl World {
             }
         }
         let holding = spec.route.is_empty();
+        let model = Model::new(d);
+        let cruise_speed = spec.speed.unwrap_or(d.cruise_speed).clamp(0., d.max_speed);
+        // Aircraft start airborne at cruise; everything else starts at rest.
+        let speed = if model.kind == Kind::FixedWing {
+            cruise_speed.max(d.cruise_speed)
+        } else {
+            0.
+        };
+        let (s, c) = spec.heading.to_radians().sin_cos();
         Ok(Entity {
             id: spec.id,
             name: spec.name,
@@ -244,14 +328,18 @@ impl World {
             team: spec.team,
             position,
             heading: spec.heading,
-            speed: 0.,
-            cruise_speed: spec.speed.unwrap_or(d.cruise_speed).clamp(0., d.max_speed),
+            speed,
+            cruise_speed,
             max_speed: d.max_speed,
-            acceleration: d.acceleration,
-            turn_rate: d.turn_rate,
-            climb_rate: d.climb_rate,
-            endurance: d.endurance,
-            clearance: d.clearance,
+            velocity: [speed * s, speed * c, 0.],
+            pitch: 0.,
+            roll: 0.,
+            throttle: 0.,
+            model,
+            gamma: 0.,
+            yaw_rate: 0.,
+            control: 0.,
+            anchor: None,
             fuel: 100.,
             status: if holding { "holding" } else { "patrolling" },
             holding,
@@ -412,12 +500,13 @@ impl World {
                                         .filter(|e| e.id != id)
                                         .map(|e| e.route.len())
                                         .sum::<usize>()
-                                    <= 4000,
+                                    <= MAX_WAYPOINTS,
                             "Waypoint budget exceeded"
                         );
                         let e = &mut self.entities[index];
                         e.route = route;
                         e.waypoint = 0;
+                        e.anchor = None;
                         e.holding = e.route.is_empty();
                         e.status = if e.holding { "holding" } else { "patrolling" };
                         let name = e.name.clone();
@@ -430,6 +519,7 @@ impl World {
                     _ => {
                         let e = &mut self.entities[index];
                         e.holding = action == "hold";
+                        e.anchor = e.holding.then_some(e.position);
                         e.status = if e.holding { "holding" } else { "patrolling" };
                         let text = format!(
                             "{} {}",
@@ -498,101 +588,44 @@ pub struct Snapshot<'a> {
 }
 
 fn navigation_system(world: &mut World, dt: f64) {
-    if let Some(terrain) = &world.terrain {
-        for entity in &mut world.entities {
-            navigate(entity, terrain, dt);
+    let mut events = Vec::new();
+    let mut complete = false;
+    if let Some(harbour) = &mut world.harbour {
+        let stage = harbour.stage;
+        if let Some(vessel) = world
+            .entities
+            .iter_mut()
+            .find(|e| e.id == harbour.vessel_id)
+        {
+            complete = harbour.step(vessel, dt, &mut events);
+        }
+        if harbour.stage != stage {
+            world.revision += 1;
         }
     }
-}
-
-fn navigate(e: &mut Entity, t: &Terrain, dt: f64) {
-    if e.holding || e.route.is_empty() || e.fuel <= 0. {
-        e.speed = 0.;
-        e.status = if e.fuel <= 0. {
-            "fuel exhausted"
-        } else {
-            "holding"
-        };
+    for event in events {
+        world.event(event);
+    }
+    if complete {
+        world.running = false;
+    }
+    let Some(terrain) = world.terrain.clone() else {
         return;
-    }
-    let mut target = e.route[e.waypoint];
-    let dx = target[0] - e.position[0];
-    let dn = target[1] - e.position[1];
-    let distance = dx.hypot(dn);
-    let current_floor = t.sample(e.position);
-    let arrival_altitude = match e.domain {
-        Domain::Ground => current_floor + 1.5,
-        Domain::Surface => 0.,
-        Domain::Air => target[2].max(current_floor + e.clearance),
-        Domain::Subsurface => {
-            if current_floor + e.clearance > -5. {
-                e.status = "route blocked";
-                e.speed = 0.;
-                return;
-            }
-            target[2].clamp(current_floor + e.clearance, -5.)
-        }
     };
-    let horizontal_arrival = distance < 15_f64.max(e.speed * dt * 2.);
-    let vertical_arrival =
-        (e.position[2] - arrival_altitude).abs() < if e.domain == Domain::Air { 5. } else { 0.5 };
-    if horizontal_arrival && vertical_arrival {
-        if e.waypoint + 1 < e.route.len() {
-            e.waypoint += 1;
-        } else if e.r#loop {
-            e.waypoint = 0;
-        } else {
-            e.holding = true;
-            e.status = "route complete";
-            e.speed = 0.;
-            return;
+    let (env, harbour) = (world.environment, world.harbour.as_ref());
+    let mut reports = Vec::new();
+    for entity in &mut world.entities {
+        if harbour.is_some_and(|h| {
+            h.controls(&entity.id)
+                || (h.vessel_id == entity.id && h.stage == "complete" && entity.holding)
+        }) {
+            continue;
         }
-        target = e.route[e.waypoint];
-    }
-    let wanted = (target[0] - e.position[0])
-        .atan2(target[1] - e.position[1])
-        .to_degrees();
-    let diff = wanted - e.heading;
-    // C++ std::remainder uses ties-to-even, unlike Rust's % operator.
-    let delta = diff - 360. * (diff / 360.).round_ties_even();
-    e.heading = (e.heading + delta.clamp(-e.turn_rate * dt, e.turn_rate * dt) + 360.) % 360.;
-    let target_speed = if horizontal_arrival && !vertical_arrival {
-        0.
-    } else {
-        e.cruise_speed
-            .min((2. * e.acceleration * distance.max(1.)).sqrt())
-    };
-    e.speed += (target_speed - e.speed).clamp(-e.acceleration * dt, e.acceleration * dt);
-    let mut next = e.position;
-    next[0] += e.heading.to_radians().sin() * e.speed * dt;
-    next[1] += e.heading.to_radians().cos() * e.speed * dt;
-    let floor = t.sample(next);
-    if !t.contains(next)
-        || match e.domain {
-            Domain::Surface => floor > -e.clearance,
-            Domain::Subsurface => floor + e.clearance > -5.,
-            Domain::Ground => floor < 0. || (t.zero_is_no_data && floor == 0.),
-            Domain::Air => false,
-        }
-    {
-        e.speed = 0.;
-        e.status = "route blocked";
-        return;
-    }
-    match e.domain {
-        Domain::Ground => next[2] = floor + 1.5,
-        Domain::Surface => next[2] = 0.,
-        Domain::Air | Domain::Subsurface => {
-            let desired = if e.domain == Domain::Air {
-                target[2].max(floor + e.clearance)
-            } else {
-                target[2].clamp(floor + e.clearance, -5.)
-            };
-            next[2] += (desired - next[2]).clamp(-e.climb_rate * dt, e.climb_rate * dt);
-            next[2] = next[2].max(floor + e.clearance);
+        if let Some(text) = dynamics::step(entity, &terrain, &env, dt) {
+            reports.push(format!("{}: {text}", entity.name));
         }
     }
-    e.position = next;
-    e.status = "patrolling";
-    e.fuel = (e.fuel - 100. / e.endurance * dt).max(0.);
+    for text in reports {
+        world.event(text);
+    }
 }
