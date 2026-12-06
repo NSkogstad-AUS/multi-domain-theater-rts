@@ -1,5 +1,11 @@
+import { Section } from "./Section";
 import { Compass, Crosshair, ExternalLink, Navigation, X } from "lucide-react";
 import type { ReferencePlace, TerrainMetadata } from "../simulation/types";
+import {
+  AFFILIATION_NAMES,
+  affiliation,
+  siteKind,
+} from "../simulation/RegionalPlaces";
 
 export function PlaceInspector({
   place,
@@ -38,6 +44,8 @@ export function PlaceInspector({
           <h2>{place.name}</h2>
           <span className="asset-id">
             {place.kind?.replaceAll("-", " ") ?? "Geographic label"}
+            {siteKind(place.kind) &&
+              ` · ${AFFILIATION_NAMES[affiliation(place)]}`}
           </span>
         </div>
       </div>
@@ -51,8 +59,14 @@ export function PlaceInspector({
           {following ? "Release anchor" : "Anchor camera"}
         </button>
       </div>
-      <section className="inspector-section">
-        <h3>Published reference point</h3>
+      <Section
+        title={
+          place.id?.startsWith("osm:")
+            ? "Mapped reference point"
+            : "Published reference point"
+        }
+      >
+        {place.localName && <p>{place.localName}</p>}
         {place.geographic && (
           <p className="reference-coordinate">
             {place.geographic.latitude.toFixed(5)}° N<br />
@@ -71,9 +85,46 @@ export function PlaceInspector({
             <ExternalLink size={12} />
           </a>
         )}
-      </section>
-      <section className="inspector-section">
-        <h3>Terrain and map scale</h3>
+        {place.relatedSourceUrl?.startsWith("https://ourairports.com/") && (
+          <a
+            className="reference-source"
+            href={place.relatedSourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {place.relatedSourceName ?? "Aerodrome source"}
+            <ExternalLink size={12} />
+          </a>
+        )}
+        {terrain.id === "taiwan-strait" && place.kind === "port" && (
+          <p>
+            {place.name === "Taichung Port" ? (
+              <>
+                Land follows the port-region boundary published in the 2025 port
+                guide, clipped to the mapped coastline, plus the inner harbour
+                basin. Offshore administrative waters are omitted.
+                <a
+                  className="reference-source"
+                  href="https://tc.twport.com.tw/fapi/AttFile?id=3683&type=AttFile"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  TIPC port boundary · Appendix 1, page 25
+                  <ExternalLink size={12} />
+                </a>
+              </>
+            ) : (
+              <>
+                The highlight includes mapped harbour water and adjoining port
+                terminals, cargo yards and quays. OpenStreetMap coverage may
+                omit unmapped parcels and does not establish official property
+                boundaries.
+              </>
+            )}
+          </p>
+        )}
+      </Section>
+      <Section title="Terrain and map scale">
         <p>
           {terrain.landSourceName ?? "Regional terrain"} · detail samples about{" "}
           {(
@@ -110,9 +161,11 @@ export function PlaceInspector({
           <p>
             Contour elevations, metres: {terrain.contourLevels.join(", ")}.
             Negative values are seabed depths.
+            {terrain.id === "taiwan-strait" &&
+              " Depth contours are charted on the ocean surface; the seabed cutaway shows their actual depths. Detail increases as you zoom closer."}
           </p>
         )}
-      </section>
+      </Section>
     </>
   );
 }

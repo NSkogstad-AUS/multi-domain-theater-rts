@@ -1,3 +1,4 @@
+import { Section } from "./Section";
 import { useEffect, useRef, useState } from "react";
 import {
   Crosshair,
@@ -176,25 +177,35 @@ export function AssetInspector({
           {following ? "Release anchor" : "Anchor camera"}
         </button>
       </div>
-      <section className="inspector-section">
-        <div className="section-label">
-          <h3>Position & motion</h3>
-          <button
-            className="text-button"
-            onClick={() => void copyCoordinates()}
-            disabled={copyState === "copying"}
-            title="Copy east, north, altitude in metres"
-          >
-            {copyState === "copied" ? <Check size={12} /> : <Copy size={12} />}
-            <span role="status">
-              {copyState === "copied"
-                ? "Copied"
-                : copyState === "copying"
-                  ? "Copying…"
-                  : "Copy position"}
-            </span>
-          </button>
-        </div>
+      {harbourVessel && (
+        <HarbourControls world={world} enabled={enabled} command={command} />
+      )}
+      <Section
+        title="Position & motion"
+        aside={
+          <>
+            <button
+              className="text-button"
+              onClick={() => void copyCoordinates()}
+              disabled={copyState === "copying"}
+              title="Copy east, north, altitude in metres"
+            >
+              {copyState === "copied" ? (
+                <Check size={12} />
+              ) : (
+                <Copy size={12} />
+              )}
+              <span role="status">
+                {copyState === "copied"
+                  ? "Copied"
+                  : copyState === "copying"
+                    ? "Copying…"
+                    : "Copy position"}
+              </span>
+            </button>
+          </>
+        }
+      >
         <dl className="data-list">
           <div>
             <dt>Latitude</dt>
@@ -283,19 +294,22 @@ export function AssetInspector({
             Set
           </button>
         </form>
-      </section>
-      <section className="inspector-section">
-        <div className="section-label">
-          <h3>Route</h3>
-          <button
-            className="text-button"
-            disabled={!enabled}
-            onClick={editRoute}
-          >
-            <Route size={12} />
-            Edit route
-          </button>
-        </div>
+      </Section>
+      <Section
+        title="Route"
+        aside={
+          <>
+            <button
+              className="text-button"
+              disabled={!enabled}
+              onClick={editRoute}
+            >
+              <Route size={12} />
+              Edit route
+            </button>
+          </>
+        }
+      >
         {editing ? (
           <div
             className="route-editor"
@@ -372,9 +386,8 @@ export function AssetInspector({
             No route assigned. Add waypoints to move this asset.
           </p>
         )}
-      </section>
-      <section className="inspector-section">
-        <h3>Platform profile</h3>
+      </Section>
+      <Section title="Platform profile">
         <p className="profile-description">{d.description}</p>
         <dl className="data-list">
           <div>
@@ -394,12 +407,18 @@ export function AssetInspector({
           Fictional platform parameters. Coverage is an illustrative radius,
           without detection modelling.
         </p>
-      </section>
+      </Section>
       <div className="inspector-remove">
         <button
           className="danger-button"
-          disabled={!enabled}
+          disabled={!enabled || harbourVessel}
           onClick={() => {
+            if (harbourActive) {
+              onError(
+                "Finish or reset the harbour transit before removing its vessel.",
+              );
+              return;
+            }
             command("remove", { id: a.id });
             onClose();
           }}
