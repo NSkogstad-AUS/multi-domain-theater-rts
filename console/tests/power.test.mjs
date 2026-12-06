@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { transformWithEsbuild } from "vite";
+import { copyRuntimeContent } from "../tooling/runtimeContent.mjs";
 
 const source = await readFile(
   new URL("../src/scene/RenderLoop.ts", import.meta.url),
@@ -159,4 +160,96 @@ test("an invalidation during a draw is retained for asynchronously arriving terr
   assert.equal(draws, 2);
   assert.equal(c.pending.size, 0);
   c.loop.dispose();
+});
+
+test("web builds retain runtime terrain bytes and attribution while excluding import archives", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "theater-runtime-"));
+  const source = join(folder, "content"),
+    output = join(folder, "dist");
+  const revision = "0123456789abcdef",
+    root = join(source, "terrains/test");
+  const fixture = async (name, bytes) => {
+    const path = join(source, name);
+    await mkdir(join(path, ".."), { recursive: true });
+    await writeFile(path, bytes);
+  };
+  try {
+    await fixture("assets/platform.json", "{}");
+    await fixture("scenarios/test.json", "{}");
+    await fixture(
+      "terrains/test/metadata.json",
+      JSON.stringify({
+        heightfield: "/terrains/test/elevation.f32",
+        detailManifest: "/terrains/test/detail/manifest.json",
+        detailRevision: revision,
+      }),
+    );
+    await fixture("terrains/test/elevation.f32", Buffer.from([1, 2, 3, 4]));
+    await fixture("terrains/test/ATTRIBUTION.md", "Source attribution");
+    await fixture(
+      `terrains/test/detail/${revision}/0/0-0.f32`,
+      Buffer.from([5, 6, 7, 8]),
+    );
+    await fixture("terrains/test/detail/manifest.json", "{}");
+    await fixture("terrains/test/land-source/receipt.json", "{}");
+    await fixture("terrains/test/land-source/source.tif", "archive");
+    await fixture("terrains/test/land.f32", "import intermediate");
+    await fixture(
+      "terrains/test/structures/manifest.json",
+      JSON.stringify({ overview: null, tiles: [{ file: `${revision}.bin` }] }),
+    );
+    await fixture(
+      `terrains/test/structures/${revision}.bin`,
+      Buffer.from([9, 8, 7, 6]),
+    );
+    await fixture(
+      "terrains/test/structures/sources.json",
+      '{"license":"ODbL-1.0"}',
+    );
+    await fixture(
+      "terrains/test/structures/ATTRIBUTION.md",
+      "© OpenStreetMap contributors",
+    );
+    await fixture("terrains/test/structures/old.bin", "obsolete city revision");
+    await fixture("terrains/test/bathymetry-50m.asc", "raw source");
+    await fixture(
+      "terrains/test/detail/old/0/0-0.f32",
+      "obsolete detail revision",
+    );
+    copyRuntimeContent(source, output);
+    for (const file of [
+      "assets/platform.json",
+      "scenarios/test.json",
+      "terrains/test/elevation.f32",
+      "terrains/test/ATTRIBUTION.md",
+      `terrains/test/detail/${revision}/0/0-0.f32`,
+      "terrains/test/detail/manifest.json",
+      "terrains/test/land-source/receipt.json",
+      "terrains/test/structures/manifest.json",
+      `terrains/test/structures/${revision}.bin`,
+      "terrains/test/structures/sources.json",
+      "terrains/test/structures/ATTRIBUTION.md",
+    ])
+      assert.deepEqual(
+        await readFile(join(output, file)),
+        await readFile(join(source, file)),
+      );
+    for (const file of [
+      "land-source/source.tif",
+      "land.f32",
+      "bathymetry-50m.asc",
+      "detail/old/0/0-0.f32",
+      "structures/old.bin",
+    ])
+      await assert.rejects(access(join(output, "terrains/test", file)), {
+        code: "ENOENT",
+      });
+    assert.equal(
+      (await readFile(join(root, "land-source/source.tif"))).toString(),
+      "archive",
+      "authoring sources remain intact",
+    );
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
