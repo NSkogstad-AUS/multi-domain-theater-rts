@@ -171,3 +171,32 @@ keeps the same east/up/south mapping and true vertical scale as terrain.
 **Cities, roads & airfields** in Layers controls this scenery independently of
 asset visibility and annotations. Retain ODbL attribution when distributing a
 pack or extending these data.
+
+## Harbour operations
+
+A scenario's optional `harbour` object describes one designated surface vessel,
+a berth, an authored inbound route, mapped water polygons with holes, pier and
+breakwater footprints, and source/model-scope information. `backend/harbour.rs`
+validates the complete lane against the shoreline with at least 14.9 m centreline
+clearance; the hull diagonal is limited to 24 m. The approach vessel must start
+at the route's first point in valid regional-model water, and the route must end
+at the exercise berth. The Python content API validates the same contract.
+
+Native commands are `harbour_arrive`, `harbour_depart` and `harbour_demo`. The
+last command automates arrival, simulated dwell and departure; the frontend's
+Round trip action also chooses 16× and starts the clock. The engine stops the
+clock on automatic completion. Global pause/step, vessel hold/resume, fuel usage
+and scenario reset remain active. Mid-transit route editing and removal are
+rejected; a docked vessel uses Depart rather than Resume. Existing scenarios
+omit the optional `harbour` world field and retain their original protocol.
+
+This is a constrained surface-water exercise system, not bathymetric gap filling.
+The regional heightfield is unchanged. `HarbourLayer.ts` supplies a mask for
+conflicting positive rendered terrain inside mapped water. The shared ocean
+shader uses the same mask to retain opaque water there, with unknown-depth
+hatching in cutaway mode. There is no separate water plane or differently
+shaded rectangular extract. The unresolved seabed stays unresolved. Ordinary
+surface/subsurface navigation still uses the regional model. Coastlines and
+closed pier polygons retain mapped geometry; 2 m quay heights and 4 m buffers
+for line-only piers are explicit display estimates. Source receipts document
+the authored route, berth vicinity and published reference dimensions.

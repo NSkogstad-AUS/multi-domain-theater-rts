@@ -137,3 +137,31 @@ Tests run the actual Rust backend, C++ reference executables and local WebSocket
 For reproducible backend timing, see [performance measurements](docs/PERFORMANCE.md). Browser frame rate and GPU terrain rendering require separate profiling.
 
 Third-party runtime code includes Three.js, React, Lucide, Vite, Tokio, Axum, Serde, SHA-2, Chrono and UUID. Rust dependencies are locked in `Cargo.lock`. Reference/tooling dependencies include Python websockets and vendored nlohmann/json v3.12.0. The latter's MIT license is retained under `sim/vendor/nlohmann/` so reference C++ builds do not download dependencies.
+
+## Kaohsiung harbour exercise
+
+Choose **Scenarios → Kaohsiung Harbour**, select **HARBOUR 01**, then use
+**Round trip · 16×** in its inspector. The launch follows the authored approach,
+moors at an exercise point beside the Wharf 2 area, waits 20 simulated seconds,
+returns offshore and pauses automatically. **Start arrival** and **Depart** run
+the stages separately. Global Pause/Step and vessel Hold/Resume remain available;
+Reset exercise restores the approach position. **H** returns the camera to the
+harbour overview in this local exercise.
+
+The scene adds 34 mapped piers and breakwaters, a mapped shoreline, an opaque
+harbour water surface, a dashed exercise lane and a berth marker. OpenStreetMap
+shorelines resolve harbour water that the regional DEM classifies as land.
+This surface layer removes the conflicting positive terrain only at mapped
+water; it does not generate a seabed or change the terrain heightfield.
+
+The port authority's published 12.5 m entrance depth, 98 m effective entrance
+width and 8.5 m Wharf 2 reference depth appear in the inspector with sources.
+The route, mooring point, launch, speeds and timing are authored for the exercise.
+Harbour bathymetry and draft clearance remain unverified. Underwater and ordinary
+free-route vessel navigation continue to use the sourced regional terrain;
+only the designated launch receives the explicitly validated 2D harbour orders.
+This native Rust extension is outside the retained C++ reference's feature set.
+
+To rebuild the local exercise with the retained Taiwan OSM extract:
+`uv run --group terrain python tools/build_kaohsiung.py`.
+Source receipts are in `content/references/kaohsiung-harbour-source.json`.

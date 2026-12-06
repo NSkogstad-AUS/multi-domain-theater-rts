@@ -50,8 +50,9 @@ query receipts. It includes building footprints and building parts, streets,
 urban land-use areas, runways, taxiways and aprons where mapped. Taiwan, Penghu,
 Kinmen and Matsu come from a complete [Geofabrik](https://download.geofabrik.de/asia/taiwan.html)
 OpenStreetMap extract (MD5-verified, SHA-256 recorded in `sources.json`), so
-coverage there is as complete as OSM mapping. Mainland and Japanese sites use
-central-area Overpass extracts rather than complete metropolitan coverage.
+coverage there is as complete as OSM mapping. The visible portions of Fujian,
+Zhejiang, Guangdong and eastern Jiangxi also use complete regional extracts;
+retained Japanese and Philippine island-airport areas use local Overpass extracts.
 The footprint positions and runway alignments come from mapped geometry; no
 procedural city grid or inferred military layout is generated.
 
@@ -64,13 +65,48 @@ as Taipei 101. Windows, facade materials, roof details and unrecorded structures
 are not reconstructed. Ground placement follows the regional terrain model,
 which cannot establish survey-level foundation elevations.
 
-Hovering or selecting an airfield, port or naval-base label replaces the label
-with that facility's mapped OSM boundary (`structures/sites.json`): the
+Hovering or selecting a facility keeps its label visible and highlights its
+available footprint (`structures/sites.json`): the
 `aeroway=aerodrome`/`military=airfield` area for airfields, `landuse=port` or
 `harbour` areas for ports, and `military=naval_base`/`landuse=military` for the
 naval base. The boundary containing the published reference point is preferred,
 otherwise the nearest within 3 km. Sites without a mapped boundary keep their
-label. Boundaries show OSM mapping only and do not establish current use.
+label. Taichung instead retains its published port-land boundary clipped to the
+mapped coastline, plus its inner basin. Other footprints show OSM mapping and
+do not establish current use.
+
+## Regional place catalogue
+
+`content/terrains/taiwan-strait/places.json` contains 36,009 compact source
+records for named cities, towns, villages, hamlets, suburbs, aerodromes, ports
+and publicly mapped military facilities throughout the current 500 km display
+radius. It uses complete Geofabrik extracts for Taiwan, Fujian, Zhejiang,
+Guangdong and eastern Jiangxi, plus the OurAirports public-domain CSV.
+`places-sources.json` records source URLs, acquisition times and SHA-256 hashes.
+The authoring sources remain under `.terrain-import/osm-taiwan/`.
+
+The browser merges duplicates without changing scenario annotations or the
+fictional exercise assets. Mapped aerodrome positions/footprints are retained;
+independent OurAirports names and military classifications carry a second
+source link. Small settlements become visible on zoom, with a bounded label
+pool and overlap filtering. Search includes local-language names as well as
+English aliases. Buildings and streets stream wherever the map source contains
+geometry; a settlement marker does not fabricate missing structures.
+
+New facility footprints retain their exact OSM IDs. Polygon labels use an
+interior reference point, not a published aerodrome coordinate or a surveyed
+entrance. Public military mapping may be incomplete or dated and does not
+establish current operation, forces, readiness or deployments. No exercise
+affiliation is assigned to real mapped facilities. Taichung retains the
+separately documented published port-land footprint instead of replacing it
+with a generic imported basin.
+
+Rebuild the catalogue with
+`uv run --group terrain python tools/import_regional_places.py` after acquiring
+the regional extracts and retaining the OurAirports CSV. The scenery cache can
+be extended with `tools/extend_map_region.py <region>`; it verifies source
+checksums, deduplicates IDs and stages the mesh build before publishing its
+manifest. A complete import remains available through `import_map_structures.py`.
 
 The geometry is static scenery and does not change navigation, collision,
 visibility or sensor physics. Real mapped facilities remain separate from the
