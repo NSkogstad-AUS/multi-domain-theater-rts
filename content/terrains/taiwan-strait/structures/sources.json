@@ -63,6 +63,14 @@
       "sha256": "292d4e89dccf55d1dcc15008fde4d1b232a6470f949f135b578178346ac48a7d",
       "acquiredUTC": "2026-12-06T07:23:21.538140+00:00",
       "osmTimestamp": "2026-12-06T07:22:11Z"
+    },
+    {
+      "name": "Jiangxi (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/jiangxi/jiangxi-261205.osm.pbf",
+      "md5": "8c6208300dbf36d64e40888d2f954f1e",
+      "sha256": "fb8e2bf5fc2833937e5e186ea7448c770976351118b3e94a7df15217f8967f99",
+      "acquiredUTC": "2026-12-06T11:40:03.263233+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
     }
   ],
   "missing": []

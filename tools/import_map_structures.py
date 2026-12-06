@@ -1,7 +1,7 @@
 """Import public OSM building footprints, streets and airfield geometry.
 
 uv run --group terrain python tools/import_map_structures.py
-Taiwan (incl. Penghu, Kinmen, Matsu), Fujian, Zhejiang and Guangdong come from
+Taiwan (incl. Penghu, Kinmen, Matsu), Fujian, Zhejiang, Guangdong and Jiangxi come from
 Geofabrik extracts, downloaded once with their .md5 into .terrain-import/osm-taiwan/
 and clipped to the display circle; Japanese and Philippine sites use cached
 Overpass queries. Downloads are cached with checksums. No invented footprints or runway headings.
@@ -190,9 +190,10 @@ URBAN = {'residential','commercial','industrial','retail'}
 CELL = 64000  # Bucket size; a multiple of the builder's 8 km detail tiles.
 
 
-# Geofabrik extracts overlapping the 500 km display circle. Jiangxi lies outside.
+# Geofabrik extracts overlapping the 500 km display circle, including eastern Jiangxi.
 REGIONS={'taiwan':('Taiwan','asia/taiwan'),'fujian':('Fujian','asia/china/fujian'),
-         'zhejiang':('Zhejiang','asia/china/zhejiang'),'guangdong':('Guangdong','asia/china/guangdong')}
+         'zhejiang':('Zhejiang','asia/china/zhejiang'),'guangdong':('Guangdong','asia/china/guangdong'),
+         'jiangxi':('Jiangxi','asia/china/jiangxi')}
 RADIUS=500000
 
 

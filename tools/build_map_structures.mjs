@@ -165,7 +165,7 @@ const manifest={version:1,provider:'OpenStreetMap contributors',license:'ODbL-1.
   attributionUrl:'https://www.openstreetmap.org/copyright',derivedDatabaseLicense:'https://opendatacommons.org/licenses/odbl/1-0/',
   heightNote:'Tagged heights used when available; levels × 3 m and untagged 6/12 m heights are estimates. Road/runway widths without tags are estimates. Footprints follow mapped geometry; terrain is regional, not a surveyed city model.',
   sources:'sources.json',overview:null,overviews,tiles:entries,
-  areas:input.areas.map(({name,kind,origin,features,statistics})=>({name,kind,center:origin,statistics,features:features.length})),
+  areas:input.areas.map(({name,kind,origin,features,statistics})=>({name,kind,center:origin,statistics,features:typeof features==='number'?features:features.length})),
   landmarks:featureIndex,parentOutlinesReplacedByParts:parentOutlines,oversizeFeaturesSkipped:skipped};
 const raw=JSON.stringify(manifest);
 // Drop meshes from earlier revisions.
