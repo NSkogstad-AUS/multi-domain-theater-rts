@@ -5,8 +5,10 @@ import asyncio
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import shlex
 import signal
 import socket
 import subprocess
@@ -17,6 +19,8 @@ from unittest.mock import AsyncMock, patch
 from websockets.asyncio.client import connect
 
 ROOT=Path(__file__).resolve().parents[1]
+ENGINE=Path(os.environ.get('THEATER_ENGINE',ROOT/'target/release/theater-core'))
+SERVER=shlex.split(os.environ.get('THEATER_SERVER',str(ROOT/'target/release/theater-server')))
 sys.path.insert(0,str(ROOT))
 from bridge.content import Catalog, TerrainPack
 from bridge.theater_server import TheaterGateway
@@ -25,7 +29,7 @@ from bridge.theater_server import TheaterGateway
 def run_core(catalog,scenario=None,commands=(),steps=6,configuration=None):
     config=configuration or catalog.configuration(scenario or catalog.scenarios['northern-passage'])
     payload='\n'.join(json.dumps(c) for c in [config,*commands])+'\n'
-    p=subprocess.run([str(ROOT/'build/theater_sim'),'--steps',str(steps)],
+    p=subprocess.run([str(ENGINE),'--steps',str(steps)],
                      input=payload,text=True,capture_output=True,check=True)
     return [json.loads(line) for line in p.stdout.splitlines()]
 
@@ -263,7 +267,7 @@ class TheaterIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.start()
 
     async def start(self,*extra):
-        self.process=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'bridge/theater_server.py'),
+        self.process=await asyncio.create_subprocess_exec(*SERVER,
             '--port',str(self.port),'--log',str(self.log),*extra,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
         for _ in range(100):
             try:
