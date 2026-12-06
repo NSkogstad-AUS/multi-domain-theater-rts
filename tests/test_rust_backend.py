@@ -95,6 +95,31 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
     send = shared.TheaterIntegrationTests.send
     receive = shared.TheaterIntegrationTests.receive
 
+    async def test_taiwan_load_retains_regional_camera_and_sourced_references(self):
+        await self.send('load_scenario', id='taiwan-strait')
+        frame = await self.receive(lambda p: p.get('scenario', {}).get('id') == 'taiwan-strait')
+        self.assertFalse(frame['running'])
+        self.assertEqual(frame['time'], 0)
+        self.assertEqual(frame['terrain']['widthMeters'], 1_000_000)
+        self.assertGreater(frame['scenario']['camera']['position'][1], 200_000)
+        self.assertEqual(len(frame['scenario']['labels']), 42)
+        self.assertEqual(len(frame['assets']), 8)
+        self.assertIn(-4000, frame['terrain']['contourLevels'])
+        for modify in [
+            lambda s: s['labels'][0]['position'].__setitem__(0, 0),
+            lambda s: s['labels'][0].__setitem__('sourceUrl', 'javascript:alert(1)'),
+            lambda s: s['view'].__setitem__('domains', None),
+        ]:
+            scenario = copy.deepcopy(frame['scenario']); modify(scenario)
+            await self.send('import_scenario', scenario=scenario)
+            await self.receive(lambda p: p.get('type') == 'error')
+            current = await self.receive()
+            self.assertEqual(current['run_id'], frame['run_id'])
+        await self.send('step')
+        stepped = await self.receive(lambda p: p.get('time') == 1)
+        self.assertEqual(stepped['scenario']['labels'], frame['scenario']['labels'])
+        self.assertNotEqual(stepped['assets'][0]['position'], frame['assets'][0]['position'])
+
     async def test_compact_browser_stream_sends_full_edits_and_small_paused_heartbeats(self):
         from websockets.asyncio.client import connect
         async with connect(f'ws://127.0.0.1:{self.port}/?compact=1', proxy=None) as compact:
