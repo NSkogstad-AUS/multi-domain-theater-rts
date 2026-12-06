@@ -1,0 +1,19 @@
+{
+  "id": "patrol-aircraft",
+  "name": "Maritime patrol aircraft",
+  "domain": "air",
+  "maxSpeed": 180,
+  "cruiseSpeed": 105,
+  "acceleration": 8,
+  "turnRate": 9,
+  "climbRate": 18,
+  "clearance": 120,
+  "endurance": 32400,
+  "dimensions": [
+    29,
+    31,
+    9
+  ],
+  "sensorRange": 9000,
+  "description": "Long-range fixed-wing patrol platform. Fictional exercise profile."
+}

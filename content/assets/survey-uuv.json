@@ -1,0 +1,19 @@
+{
+  "id": "survey-uuv",
+  "name": "Autonomous survey UUV",
+  "domain": "subsurface",
+  "maxSpeed": 3,
+  "cruiseSpeed": 1.8,
+  "acceleration": 0.2,
+  "turnRate": 20,
+  "climbRate": 0.6,
+  "clearance": 5,
+  "endurance": 43200,
+  "dimensions": [
+    5,
+    1,
+    1.4
+  ],
+  "sensorRange": 1200,
+  "description": "Autonomous underwater vehicle; extends the original survey prototype."
+}

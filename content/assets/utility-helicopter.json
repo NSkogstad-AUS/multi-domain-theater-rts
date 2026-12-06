@@ -1,0 +1,19 @@
+{
+  "id": "utility-helicopter",
+  "name": "Utility helicopter",
+  "domain": "air",
+  "maxSpeed": 75,
+  "cruiseSpeed": 45,
+  "acceleration": 5,
+  "turnRate": 32,
+  "climbRate": 8,
+  "clearance": 80,
+  "endurance": 14400,
+  "dimensions": [
+    16,
+    16,
+    5
+  ],
+  "sensorRange": 3500,
+  "description": "Rotary-wing support platform for coastal exercises."
+}

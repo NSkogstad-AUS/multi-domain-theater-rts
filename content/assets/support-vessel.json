@@ -1,0 +1,18 @@
+{
+  "id": "support-vessel",
+  "name": "Support vessel",
+  "domain": "surface",
+  "maxSpeed": 11,
+  "cruiseSpeed": 7,
+  "acceleration": 0.3,
+  "turnRate": 3,
+  "clearance": 9,
+  "endurance": 259200,
+  "dimensions": [
+    72,
+    14,
+    22
+  ],
+  "sensorRange": 3000,
+  "description": "Logistics and support platform for the exercise area."
+}

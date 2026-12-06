@@ -1,0 +1,19 @@
+{
+  "id": "patrol-submarine",
+  "name": "Patrol submarine",
+  "domain": "subsurface",
+  "maxSpeed": 10,
+  "cruiseSpeed": 4.5,
+  "acceleration": 0.25,
+  "turnRate": 4,
+  "climbRate": 1.5,
+  "clearance": 18,
+  "endurance": 345600,
+  "dimensions": [
+    68,
+    8,
+    14
+  ],
+  "sensorRange": 5000,
+  "description": "Submerged patrol platform. Negative altitude is depth below the terrain pack's sea zero."
+}

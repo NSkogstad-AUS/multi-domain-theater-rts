@@ -1,0 +1,18 @@
+{
+  "id": "patrol-frigate",
+  "name": "Patrol frigate",
+  "domain": "surface",
+  "maxSpeed": 16,
+  "cruiseSpeed": 9,
+  "acceleration": 0.5,
+  "turnRate": 3,
+  "clearance": 12,
+  "endurance": 172800,
+  "dimensions": [
+    118,
+    15,
+    29
+  ],
+  "sensorRange": 7000,
+  "description": "Surface patrol vessel represented by a tactical symbol."
+}

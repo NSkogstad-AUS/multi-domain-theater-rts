@@ -1,0 +1,18 @@
+{
+  "id": "field-station",
+  "name": "Field observation station",
+  "domain": "ground",
+  "maxSpeed": 0,
+  "cruiseSpeed": 0,
+  "acceleration": 1,
+  "turnRate": 1,
+  "clearance": 1,
+  "endurance": 86400,
+  "dimensions": [
+    12,
+    10,
+    16
+  ],
+  "sensorRange": 5000,
+  "description": "Static command or observation site. Coverage rings are illustrative."
+}

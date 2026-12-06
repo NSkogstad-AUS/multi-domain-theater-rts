@@ -1,0 +1,19 @@
+{
+  "id": "recon-uav",
+  "name": "Reconnaissance UAV",
+  "domain": "air",
+  "maxSpeed": 80,
+  "cruiseSpeed": 48,
+  "acceleration": 5,
+  "turnRate": 16,
+  "climbRate": 10,
+  "clearance": 100,
+  "endurance": 43200,
+  "dimensions": [
+    11,
+    20,
+    4
+  ],
+  "sensorRange": 6500,
+  "description": "Uncrewed observation platform with a repeating patrol route."
+}
