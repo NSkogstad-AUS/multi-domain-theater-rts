@@ -1,0 +1,868 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TerrainPyramid } from "./TerrainPyramid";
+import { sampleTerrain, TEAM_COLORS } from "../simulation/types";
+import type {
+  Asset,
+  Domain,
+  Position,
+  TerrainData,
+  ViewOptions,
+  World,
+} from "../simulation/types";
+
+// One scene unit is one metre on every axis. Preserve source terrain slopes,
+// water depths, and asset altitudes without vertical exaggeration.
+export const RELIEF = 1;
+type Visual = {
+  root: THREE.Group;
+  label: HTMLButtonElement;
+  text: HTMLElement;
+  detail: HTMLElement;
+  stem: THREE.Line;
+  trail: THREE.Line;
+  points: THREE.Vector3[];
+  lastTime: number;
+};
+const markerIcons: Record<Domain, string> = {
+  air: '<path d="M2 13 12 3l10 10M5 13v7h14v-7"/>',
+  surface: '<path d="M2 11h20l-4 9H6Z M8 11V5h8v6"/>',
+  subsurface: '<path d="M2 10h20l-4 9H6Z M8 6h8M12 3v3"/>',
+  ground:
+    '<rect x="4" y="4" width="16" height="16"/><path d="m7 16 10-8M7 8l10 8"/>',
+};
+
+function disposeObject(object: THREE.Object3D) {
+  object.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    mesh.geometry?.dispose();
+    if (mesh.material)
+      for (const m of Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material])
+        m.dispose();
+  });
+  object.removeFromParent();
+}
+function line(points: THREE.Vector3[], color: string, opacity = 1) {
+  return new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(points),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity }),
+  );
+}
+
+export class TheaterRenderer {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(43, 1, 1, 180000);
+  private controls: OrbitControls;
+  private terrainMesh!: THREE.Mesh;
+  private detailedTerrain?: TerrainPyramid;
+  private water!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private grid = new THREE.Group();
+  private contours = new THREE.Group();
+  private routes = new THREE.Group();
+  private annotations = new THREE.Group();
+  private visuals = new Map<string, Visual>();
+  private overlay: HTMLDivElement;
+  private placeLabels: HTMLDivElement[] = [];
+  private selection = new THREE.Group();
+  private selectionRing: THREE.Mesh;
+  private coverage: THREE.Line;
+  private observer: ResizeObserver;
+  private animation = 0;
+  private disposed = false;
+  private world: World | null = null;
+  private selected: string | null = null;
+  private follow = false;
+  private tween: {
+    start: number;
+    from: THREE.Vector3;
+    to: THREE.Vector3;
+    targetFrom: THREE.Vector3;
+    targetTo: THREE.Vector3;
+  } | null = null;
+  private down = { x: 0, y: 0 };
+  private lastRun = "";
+  private lastScenario = "";
+  private lastSequence = -1;
+  private lastFrame = performance.now();
+  private frames = 0;
+  private statsAt = performance.now();
+  // Inscribe the display boundary in the source extent; never stretch terrain
+  // or synthesize an outer strip to turn a rectangular heightfield into a disk.
+  private get theaterRadius() {
+    const m = this.terrain.metadata;
+    return Math.min(m.widthMeters, m.heightMeters) / 2;
+  }
+
+  private clipToBoundary<T extends THREE.Material>(material: T): T {
+    const radius = this.theaterRadius;
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uTheaterRadius = { value: radius };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec2 vTheaterPosition;",
+        )
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvTheaterPosition = position.xz;",
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec2 vTheaterPosition;\nuniform float uTheaterRadius;",
+        )
+        .replace(
+          "#include <clipping_planes_fragment>",
+          "#include <clipping_planes_fragment>\nif (dot(vTheaterPosition, vTheaterPosition) > uTheaterRadius * uTheaterRadius) discard;",
+        );
+    };
+    material.customProgramCacheKey = () => "theater-circular-clip-v1";
+    return material;
+  }
+  private options: ViewOptions = {
+    labels: true,
+    grid: true,
+    contours: true,
+    routes: false,
+    bathymetry: false,
+    coverage: false,
+    domains: { air: true, surface: true, subsurface: true, ground: true },
+  };
+
+  constructor(
+    private host: HTMLElement,
+    private terrain: TerrainData,
+    private onSelect: (id: string) => void,
+    private onStats: (fps: number) => void,
+    private onError: (message: string) => void,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance",
+      logarithmicDepthBuffer: true,
+    });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.renderer.setClearColor("#000000");
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.domElement.setAttribute(
+      "aria-label",
+      "Interactive 3D terrain. Select assets using markers or the order of battle.",
+    );
+    this.host.appendChild(this.renderer.domElement);
+    this.overlay = document.createElement("div");
+    this.overlay.className = "scene-labels";
+    this.host.appendChild(this.overlay);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.1;
+    this.controls.minDistance = 12;
+    this.controls.maxDistance = 85000;
+    this.controls.maxPolarAngle = Math.PI * 0.56;
+    this.controls.screenSpacePanning = true;
+    this.controls.zoomSpeed = 0.85;
+    this.controls.panSpeed = 0.7;
+    this.controls.addEventListener("start", () => {
+      this.follow = false;
+      this.tween = null;
+    });
+    this.scene.add(new THREE.HemisphereLight("#dddddd", "#151515", 1.0));
+    const sun = new THREE.DirectionalLight("#ffffff", 3.8);
+    sun.position.set(-18000, 24000, 10000);
+    this.scene.add(sun);
+    this.scene.add(new THREE.AmbientLight("#bcbcbc", 0.16));
+    this.buildTerrain();
+    this.buildWater();
+    this.scene.add(
+      this.contours,
+      this.routes,
+      this.annotations,
+      this.selection,
+    );
+    this.selectionRing = new THREE.Mesh(
+      new THREE.RingGeometry(1, 1.025, 96),
+      new THREE.MeshBasicMaterial({
+        color: "#d8eae2",
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthTest: false,
+      }),
+    );
+    this.selectionRing.rotation.x = -Math.PI / 2;
+    this.selectionRing.renderOrder = 8;
+    this.selection.add(this.selectionRing);
+    this.coverage = line([], "#6cb79d", 0.38);
+    this.scene.add(this.coverage);
+    this.camera.position.set(19000, 23000, 28000);
+    this.controls.target.set(0, 0, 0);
+    this.controls.update();
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(host);
+    this.resize();
+    this.renderer.domElement.addEventListener("pointerdown", this.pointerDown);
+    this.renderer.domElement.addEventListener("pointerup", this.pointerUp);
+    this.renderer.domElement.addEventListener("dblclick", this.doubleClick);
+    this.animate();
+  }
+
+  private buildTerrain() {
+    const m = this.terrain.metadata;
+    if (this.terrain.detail) {
+      this.detailedTerrain = new TerrainPyramid(
+        this.terrain.detail,
+        (material) => this.clipToBoundary(material),
+      );
+      this.scene.add(this.detailedTerrain.group);
+    } else {
+      const res = 1024,
+        columns = res + 1;
+      const positions = new Float32Array(columns * columns * 3),
+        colors = new Float32Array(positions.length);
+      const elevations = new Float32Array(columns * columns);
+      const c = new THREE.Color(),
+        rock = new THREE.Color("#838383"),
+        low = new THREE.Color("#4d4d4d"),
+        snow = new THREE.Color("#a6a6a6"),
+        deep = new THREE.Color("#242424");
+      for (let y = 0; y <= res; y++)
+        for (let x = 0; x <= res; x++) {
+          const i = y * columns + x,
+            east = (x / res - 0.5) * m.widthMeters,
+            north = (0.5 - y / res) * m.heightMeters;
+          const h = sampleTerrain(this.terrain, east, north);
+          elevations[i] = h;
+          positions.set([east, h * RELIEF, -north], i * 3);
+          const slope =
+            Math.hypot(
+              sampleTerrain(this.terrain, east + 30, north) - h,
+              sampleTerrain(this.terrain, east, north + 30) - h,
+            ) / 30;
+          if (h < 0)
+            c.copy(deep).multiplyScalar(0.7 + Math.max(0, 1 + h / 450) * 0.35);
+          else {
+            c.copy(low).lerp(rock, Math.min(1, h / 500 + slope * 0.7));
+            if (h > 650) c.lerp(snow, Math.min(0.65, (h - 650) / 400));
+            const detail =
+              0.94 + 0.06 * Math.sin(east * 0.035) * Math.cos(north * 0.03);
+            c.multiplyScalar(detail);
+          }
+          colors.set([c.r, c.g, c.b], i * 3);
+        }
+      const indices = new Uint32Array(res * res * 6);
+      let k = 0;
+      for (let y = 0; y < res; y++)
+        for (let x = 0; x < res; x++) {
+          const a = y * columns + x,
+            b = a + columns,
+            c = a + 1,
+            d = b + 1;
+          if (m.zeroIsNoData && [a, b, c, d].some((i) => elevations[i] === 0))
+            continue;
+          indices.set([a, b, c, c, b, d], k);
+          k += 6;
+        }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute(
+        "position",
+        new THREE.BufferAttribute(positions, 3),
+      );
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geometry.setIndex(new THREE.BufferAttribute(indices.subarray(0, k), 1));
+      geometry.computeVertexNormals();
+      this.terrainMesh = new THREE.Mesh(
+        geometry,
+        this.clipToBoundary(
+          new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.93,
+            metalness: 0.04,
+          }),
+        ),
+      );
+      this.scene.add(this.terrainMesh);
+      // Isoheight lines use the same sampled geometry as the relief, including coast.
+      for (const level of [0, 100, 200, 400, 600, 800, -100, -200, -300]) {
+        const points: number[] = [];
+        for (let y = 0; y < res; y++)
+          for (let x = 0; x < res; x++) {
+            const ids = [
+              y * columns + x,
+              y * columns + x + 1,
+              (y + 1) * columns + x + 1,
+              (y + 1) * columns + x,
+            ];
+            if (m.zeroIsNoData && ids.some((i) => elevations[i] === 0))
+              continue;
+            const crosses: number[][] = [];
+            for (let edge = 0; edge < 4; edge++) {
+              const a = ids[edge],
+                b = ids[(edge + 1) % 4],
+                ha = elevations[a],
+                hb = elevations[b];
+              if (ha < level === hb < level) continue;
+              const t = (level - ha) / (hb - ha);
+              crosses.push([
+                positions[a * 3] + (positions[b * 3] - positions[a * 3]) * t,
+                level * RELIEF + 2,
+                positions[a * 3 + 2] +
+                  (positions[b * 3 + 2] - positions[a * 3 + 2]) * t,
+              ]);
+            }
+            for (let i = 0; i + 1 < crosses.length; i += 2)
+              points.push(...crosses[i], ...crosses[i + 1]);
+          }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+        const contour = new THREE.LineSegments(
+          g,
+          this.clipToBoundary(
+            new THREE.LineBasicMaterial({
+              color:
+                level === 0 ? "#e0e0e0" : level < 0 ? "#626262" : "#2a2a2a",
+              transparent: true,
+              opacity: level === 0 ? 0.95 : level < 0 ? 0.2 : 0.15,
+            }),
+          ),
+        );
+        contour.userData.underwater = level < 0;
+        contour.userData.coast = level === 0;
+        this.contours.add(contour);
+      }
+    }
+    const radius = this.theaterRadius;
+    const gridExtent = Math.floor(radius / 1000) * 1000;
+    for (const major of [false, true]) {
+      const points: number[] = [];
+      for (
+        let coordinate = -gridExtent;
+        coordinate <= gridExtent;
+        coordinate += 1000
+      ) {
+        if (
+          Math.abs(coordinate) >= radius ||
+          (coordinate % 5000 === 0) !== major
+        )
+          continue;
+        const edge = Math.sqrt(radius * radius - coordinate * coordinate);
+        points.push(
+          coordinate,
+          5,
+          -edge,
+          coordinate,
+          5,
+          edge,
+          -edge,
+          5,
+          coordinate,
+          edge,
+          5,
+          coordinate,
+        );
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+      const lines = new THREE.LineSegments(
+        g,
+        new THREE.LineBasicMaterial({
+          color: major ? "#b5b5b5" : "#747474",
+          transparent: true,
+          opacity: major ? 0.28 : 0.16,
+        }),
+      );
+      lines.renderOrder = 2;
+      this.grid.add(lines);
+    }
+    this.scene.add(this.grid);
+    // Keep the lower rim underneath the actual heightfield, including deeper
+    // replacement terrain packs. The 50 m margin is display clearance only.
+    const lowestElevation = this.terrain.elevations.reduce(
+      (minimum, elevation) => Math.min(minimum, elevation),
+      0,
+    );
+    const bottomY = (lowestElevation - 50) * RELIEF;
+    for (const [y, color] of [
+      [8, "#dedede"],
+      [bottomY, "#74c9a0"],
+    ] as const) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius - 28, radius + 28, 1024),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = y;
+      this.scene.add(ring);
+    }
+  }
+
+  private buildWater() {
+    const m = this.terrain.metadata;
+    const texture = new THREE.DataTexture(
+      this.terrain.elevations,
+      m.width,
+      m.height,
+      THREE.RedFormat,
+      THREE.FloatType,
+    );
+    texture.needsUpdate = true;
+    const material = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0.96 },
+        uHeight: { value: texture },
+        uSize: { value: new THREE.Vector2(m.widthMeters, m.heightMeters) },
+      },
+      vertexShader:
+        "varying vec3 vWorld; void main(){ vec4 world=modelMatrix*vec4(position,1.0); vWorld=world.xyz; gl_Position=projectionMatrix*viewMatrix*world; }",
+      fragmentShader: `uniform float uTime;uniform float uOpacity;uniform sampler2D uHeight;uniform vec2 uSize;varying vec3 vWorld;
+        void main(){vec2 uv=vec2(vWorld.x/uSize.x+.5,vWorld.z/uSize.y+.5);
+        float inside=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
+        float depth=mix(400.,-texture2D(uHeight,uv).r,inside);
+        float shallow=exp(-max(depth,0.)/40.);
+        float shade=.12+shallow*.014;
+        gl_FragColor=vec4(vec3(shade),uOpacity);}`,
+    });
+    this.water = new THREE.Mesh(
+      new THREE.CircleGeometry(this.theaterRadius, 1024),
+      material,
+    );
+    this.water.rotation.x = -Math.PI / 2;
+    this.water.position.y = 1;
+    this.water.renderOrder = 1;
+    this.scene.add(this.water);
+  }
+
+  private makeVisual(a: Asset): Visual {
+    const root = new THREE.Group();
+    root.userData.assetId = a.id;
+    this.scene.add(root);
+    const label = document.createElement("button");
+    label.className = `asset-marker team-${a.team}`;
+    label.style.setProperty("--team", TEAM_COLORS[a.team]);
+    label.innerHTML = `<span class="marker-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">${markerIcons[a.domain]}</svg></span><span class="marker-copy"><span class="marker-name"></span><span class="marker-detail"></span></span>`;
+    const text = label.querySelector(".marker-name") as HTMLElement,
+      detail = label.querySelector(".marker-detail") as HTMLElement;
+    text.textContent = a.name;
+    label.setAttribute("aria-label", `Select ${a.name}`);
+    label.title = "Click to inspect. Double-click to focus.";
+    label.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.onSelect(a.id);
+    });
+    label.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
+      this.onSelect(a.id);
+      this.focus(a.id);
+    });
+    this.overlay.appendChild(label);
+    const stem = line(
+      [new THREE.Vector3(), new THREE.Vector3()],
+      TEAM_COLORS[a.team],
+      0.6,
+    );
+    this.scene.add(stem);
+    const trail = line([], TEAM_COLORS[a.team], 0.25);
+    this.scene.add(trail);
+    return {
+      root,
+      label,
+      text,
+      detail,
+      stem,
+      trail,
+      points: [],
+      lastTime: -1,
+    };
+  }
+
+  setWorld(world: World) {
+    this.world = world;
+    if (world.run_id !== this.lastRun) {
+      for (const v of this.visuals.values()) this.removeVisual(v);
+      this.visuals.clear();
+      this.lastSequence = -1;
+      this.lastRun = world.run_id;
+      this.follow = false;
+      this.tween = null;
+      this.makeAnnotations();
+      if (this.lastScenario !== world.scenario.id) {
+        this.lastScenario = world.scenario.id;
+        this.overview(false);
+      }
+    }
+    if (world.seq === this.lastSequence) return;
+    this.lastSequence = world.seq;
+    const ids = new Set(world.assets.map((a) => a.id));
+    for (const [id, v] of this.visuals)
+      if (!ids.has(id)) {
+        this.removeVisual(v);
+        this.visuals.delete(id);
+      }
+    for (const a of world.assets) {
+      let v = this.visuals.get(a.id);
+      if (!v) {
+        v = this.makeVisual(a);
+        this.visuals.set(a.id, v);
+      }
+      v.root.position.copy(this.toScene(a.position));
+      v.root.rotation.y = (-a.heading * Math.PI) / 180;
+      v.detail.textContent = `${a.domain === "subsurface" ? `${Math.abs(a.position[2]).toFixed(0)} m DEPTH` : `${Math.max(0, a.position[2]).toFixed(0)} m`} · ${(a.speed * 1.94384).toFixed(0)} kn`;
+      const floor =
+        a.domain === "air"
+          ? Math.max(
+              0,
+              sampleTerrain(this.terrain, a.position[0], a.position[1]),
+            )
+          : 0;
+      const stemGeometry = new THREE.BufferGeometry().setFromPoints([
+        this.toScene([a.position[0], a.position[1], floor]),
+        v.root.position,
+      ]);
+      v.stem.geometry.dispose();
+      v.stem.geometry = stemGeometry;
+      if (world.time - v.lastTime >= 1) {
+        v.points.push(v.root.position.clone());
+        if (v.points.length > 600) v.points.shift();
+        const g = new THREE.BufferGeometry().setFromPoints(v.points);
+        v.trail.geometry.dispose();
+        v.trail.geometry = g;
+        v.lastTime = world.time;
+      }
+    }
+    this.rebuildRoutes();
+    this.updateSelection();
+    this.water.material.uniforms.uTime.value = world.time;
+  }
+
+  private rebuildRoutes() {
+    while (this.routes.children.length) disposeObject(this.routes.children[0]);
+    if (!this.world) return;
+    for (const a of this.world.assets) {
+      if (
+        a.route.length < 2 ||
+        (!this.options.routes && a.id !== this.selected) ||
+        !this.options.domains[a.domain]
+      )
+        continue;
+      const p = a.route.map((p) =>
+        this.toScene([
+          p[0],
+          p[1],
+          a.domain === "ground"
+            ? sampleTerrain(this.terrain, p[0], p[1]) + 5
+            : p[2] + 3,
+        ]),
+      );
+      if (a.loop) p.push(p[0]);
+      const route = line(
+        p,
+        TEAM_COLORS[a.team],
+        a.id === this.selected ? 0.72 : 0.15,
+      );
+      this.routes.add(route);
+      if (a.id === this.selected)
+        for (const point of p.slice(0, -1)) {
+          const marker = new THREE.Mesh(
+            new THREE.OctahedronGeometry(35),
+            new THREE.MeshBasicMaterial({ color: TEAM_COLORS[a.team] }),
+          );
+          marker.position.copy(point);
+          this.routes.add(marker);
+        }
+    }
+  }
+  private makeAnnotations() {
+    while (this.annotations.children.length)
+      disposeObject(this.annotations.children[0]);
+    for (const label of this.placeLabels) label.remove();
+    this.placeLabels = [];
+    if (!this.world) return;
+    for (const feature of this.world.scenario.features ?? []) {
+      const points = feature.points.map((p) =>
+        this.toScene([p[0], p[1], sampleTerrain(this.terrain, p[0], p[1]) + 3]),
+      );
+      this.annotations.add(line(points, "#c4b488", 0.4));
+    }
+    for (const place of this.world.scenario.labels ?? []) {
+      const el = document.createElement("div");
+      el.className = "place-label";
+      el.textContent = place.name;
+      this.overlay.appendChild(el);
+      this.placeLabels.push(el);
+    }
+  }
+
+  private toScene(p: Position) {
+    return new THREE.Vector3(p[0], p[2] * RELIEF, -p[1]);
+  }
+  setSelected(id: string | null) {
+    this.selected = id;
+    this.follow = false;
+    this.updateSelection();
+    this.rebuildRoutes();
+  }
+  setOptions(options: ViewOptions) {
+    this.options = options;
+    this.detailedTerrain?.setOptions(options.contours, options.bathymetry);
+    this.grid.visible = options.grid;
+    this.water.material.uniforms.uOpacity.value = options.bathymetry
+      ? 0.12
+      : 0.96;
+    for (const c of this.contours.children)
+      c.visible =
+        c.userData.coast ||
+        (options.contours && (!c.userData.underwater || options.bathymetry));
+    this.rebuildRoutes();
+    this.updateSelection();
+  }
+  private updateSelection() {
+    const asset = this.world?.assets.find((a) => a.id === this.selected);
+    this.selection.visible = !!asset && this.options.domains[asset.domain];
+    this.coverage.visible =
+      !!asset && this.options.coverage && this.options.domains[asset.domain];
+    if (!asset) return;
+    const p = this.toScene(asset.position);
+    this.selection.position.copy(p);
+    this.selection.position.y += 2;
+    const radius = Math.max(30, this.camera.position.distanceTo(p) * 0.006);
+    this.selectionRing.scale.setScalar(radius);
+    if (this.options.coverage) {
+      const range = this.world!.definitions[asset.type].sensorRange;
+      const points = Array.from(
+        { length: 129 },
+        (_, i) =>
+          new THREE.Vector3(
+            p.x + Math.cos((i / 128) * Math.PI * 2) * range,
+            10,
+            p.z + Math.sin((i / 128) * Math.PI * 2) * range,
+          ),
+      );
+      const g = new THREE.BufferGeometry().setFromPoints(points);
+      this.coverage.geometry.dispose();
+      this.coverage.geometry = g;
+    }
+  }
+  focus(id: string, following = false) {
+    const a = this.world?.assets.find((a) => a.id === id);
+    if (!a) return;
+    const p = this.toScene(a.position);
+    const range = { air: 3000, surface: 2000, subsurface: 1500, ground: 1000 }[
+      a.domain
+    ];
+    this.follow = following;
+    this.tween = {
+      start: performance.now(),
+      from: this.camera.position.clone(),
+      to: p
+        .clone()
+        .add(new THREE.Vector3(range * 0.7, range * 0.48, range * 0.85)),
+      targetFrom: this.controls.target.clone(),
+      targetTo: p,
+    };
+  }
+  setFollow(value: boolean) {
+    this.follow = value;
+    if (value && this.selected) this.focus(this.selected, true);
+  }
+  isFollowing() {
+    return this.follow;
+  }
+  overview(animate = true) {
+    this.follow = false;
+    const cfg = this.world?.scenario.camera;
+    const p = cfg
+      ? new THREE.Vector3(...cfg.position)
+      : new THREE.Vector3(19000, 23000, 28000);
+    const target = cfg ? new THREE.Vector3(...cfg.target) : new THREE.Vector3();
+    if (animate)
+      this.tween = {
+        start: performance.now(),
+        from: this.camera.position.clone(),
+        to: p,
+        targetFrom: this.controls.target.clone(),
+        targetTo: target,
+      };
+    else {
+      this.camera.position.copy(p);
+      this.controls.target.copy(target);
+      this.controls.update();
+    }
+  }
+  topDown() {
+    this.follow = false;
+    const target = this.controls.target.clone();
+    this.tween = {
+      start: performance.now(),
+      from: this.camera.position.clone(),
+      to: target
+        .clone()
+        .add(
+          new THREE.Vector3(
+            0,
+            Math.max(3000, this.camera.position.distanceTo(target)),
+            1,
+          ),
+        ),
+      targetFrom: target,
+      targetTo: target,
+    };
+  }
+  zoom(factor: number) {
+    const offset = this.camera.position
+      .clone()
+      .sub(this.controls.target)
+      .multiplyScalar(factor);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+  }
+  private resize() {
+    const w = this.host.clientWidth,
+      h = this.host.clientHeight;
+    if (!w || !h) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+  private project(p: THREE.Vector3) {
+    const v = p.clone().project(this.camera);
+    return {
+      x: (v.x * 0.5 + 0.5) * this.host.clientWidth,
+      y: (-0.5 * v.y + 0.5) * this.host.clientHeight,
+      visible:
+        v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25,
+    };
+  }
+  private animate = () => {
+    if (this.disposed) return;
+    try {
+      this.renderFrame();
+    } catch (error) {
+      cancelAnimationFrame(this.animation);
+      this.onError(
+        `3D rendering stopped: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+  private renderFrame() {
+    this.animation = requestAnimationFrame(this.animate);
+    const now = performance.now();
+    if (this.tween) {
+      const t = Math.min(1, (now - this.tween.start) / 1050),
+        ease = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
+      this.camera.position.lerpVectors(this.tween.from, this.tween.to, ease);
+      this.controls.target.lerpVectors(
+        this.tween.targetFrom,
+        this.tween.targetTo,
+        ease,
+      );
+      if (t === 1) this.tween = null;
+    } else if (this.follow && this.selected) {
+      const visual = this.visuals.get(this.selected);
+      if (visual) {
+        const delta = visual.root.position.clone().sub(this.controls.target);
+        this.camera.position.add(delta);
+        this.controls.target.copy(visual.root.position);
+      }
+    }
+    this.controls.update();
+    for (const a of this.world?.assets ?? []) {
+      const v = this.visuals.get(a.id);
+      if (!v) continue;
+      const visible = this.options.domains[a.domain];
+      v.root.visible = visible;
+      v.stem.visible = visible;
+      v.trail.visible = visible;
+      const screen = this.project(v.root.position);
+      v.label.style.display = visible && screen.visible ? "" : "none";
+      v.label.style.transform = `translate(${screen.x}px,${screen.y}px)`;
+      v.label.classList.toggle("selected", a.id === this.selected);
+      v.label.classList.toggle("symbol-only", !this.options.labels);
+    }
+    for (let i = 0; i < this.placeLabels.length; i++) {
+      const p = this.world!.scenario.labels![i];
+      const screen = this.project(this.toScene(p.position));
+      const el = this.placeLabels[i];
+      el.style.display =
+        this.options.labels &&
+        screen.visible &&
+        this.camera.position.distanceTo(this.controls.target) > 5000
+          ? ""
+          : "none";
+      el.style.transform = `translate(${screen.x}px,${screen.y}px)`;
+    }
+    this.updateSelection();
+    this.detailedTerrain?.update(this.camera, this.host.clientHeight, now);
+    this.renderer.render(this.scene, this.camera);
+    this.frames++;
+    if (now - this.statsAt > 1000) {
+      this.onStats(Math.round((this.frames * 1000) / (now - this.statsAt)));
+      this.frames = 0;
+      this.statsAt = now;
+    }
+    this.lastFrame = now;
+  }
+  private pointerDown = (e: PointerEvent) => {
+    this.down = { x: e.clientX, y: e.clientY };
+  };
+  private pick(e: MouseEvent) {
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    const x = e.clientX - bounds.left,
+      y = e.clientY - bounds.top;
+    let nearest = 18,
+      id: string | undefined;
+    for (const [key, visual] of this.visuals) {
+      if (!visual.root.visible) continue;
+      const p = this.project(visual.root.position);
+      if (!p.visible) continue;
+      const distance = Math.hypot(p.x - x, p.y - y);
+      if (distance < nearest) {
+        nearest = distance;
+        id = key;
+      }
+    }
+    return id;
+  }
+  private pointerUp = (e: PointerEvent) => {
+    if (
+      e.button !== 0 ||
+      Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5
+    )
+      return;
+    const id = this.pick(e);
+    if (id) this.onSelect(id);
+  };
+  private doubleClick = (e: MouseEvent) => {
+    const id = this.pick(e);
+    if (id) {
+      this.onSelect(id);
+      this.focus(id);
+    }
+  };
+  private removeVisual(v: Visual) {
+    disposeObject(v.root);
+    disposeObject(v.stem);
+    disposeObject(v.trail);
+    v.label.remove();
+  }
+  dispose() {
+    this.disposed = true;
+    cancelAnimationFrame(this.animation);
+    this.observer.disconnect();
+    this.controls.dispose();
+    this.detailedTerrain?.dispose();
+    for (const v of this.visuals.values()) this.removeVisual(v);
+    this.visuals.clear();
+    const texture = this.water.material.uniforms.uHeight.value as THREE.Texture;
+    texture.dispose();
+    disposeObject(this.scene);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+    this.overlay.remove();
+  }
+}
