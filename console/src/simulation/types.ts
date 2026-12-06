@@ -192,12 +192,17 @@ export type World = {
 };
 export type ViewOptions = {
   labels: boolean;
+  placeLabels: boolean;
   grid: boolean;
   contours: boolean;
   routes: boolean;
   bathymetry: boolean;
   coverage: boolean;
   structures: boolean;
+  aerodromes: boolean;
+  ports: boolean;
+  militarySites: boolean;
+  threats: boolean;
   domains: Record<Domain, boolean>;
 };
 export function worldStateKey(world: World) {

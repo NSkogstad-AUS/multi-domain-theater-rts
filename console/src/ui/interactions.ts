@@ -2,12 +2,17 @@ import type { Asset, Domain, ViewOptions } from "../simulation/types";
 
 export const DEFAULT_VIEW: ViewOptions = {
   labels: true,
+  placeLabels: true,
   grid: true,
   contours: true,
   routes: false,
   bathymetry: false,
   coverage: false,
   structures: true,
+  aerodromes: true,
+  ports: true,
+  militarySites: true,
+  threats: false,
   domains: { air: true, surface: true, subsurface: true, ground: true },
 };
 const VIEW_KEY = "theater.display.v1";
@@ -22,14 +27,25 @@ export function readViewOptions(
     );
     for (const key of [
       "labels",
+      "placeLabels",
       "grid",
       "contours",
       "routes",
       "bathymetry",
       "coverage",
       "structures",
+      "aerodromes",
+      "ports",
+      "militarySites",
+      "threats",
     ] as const)
       if (typeof saved?.[key] === "boolean") result[key] = saved[key];
+    // Older preferences used one switch for both asset and place labels.
+    if (
+      typeof saved?.placeLabels !== "boolean" &&
+      typeof saved?.labels === "boolean"
+    )
+      result.placeLabels = saved.labels;
     for (const domain of Object.keys(result.domains) as Domain[])
       if (typeof saved?.domains?.[domain] === "boolean")
         result.domains[domain] = saved.domains[domain];
@@ -83,6 +99,7 @@ export type Shortcut =
   | "overview"
   | "topDown"
   | "labels"
+  | "placeLabels"
   | "routes"
   | "bathymetry"
   | "search"
@@ -95,7 +112,8 @@ export type Shortcut =
   | "escape"
   | "rate1"
   | "rate4"
-  | "rate16";
+  | "rate16"
+  | "mapOnly";
 
 export function shortcutFor(event: KeyboardEvent): Shortcut | undefined {
   if (
@@ -121,12 +139,15 @@ export function shortcutFor(event: KeyboardEvent): Shortcut | undefined {
   }
   if (event.key.toLowerCase() === "f")
     return event.shiftKey ? "follow" : "focus";
+  if (event.key.toLowerCase() === "l")
+    return event.shiftKey ? "placeLabels" : "labels";
   return (
     {
       h: "overview",
       t: "topDown",
       l: "labels",
       r: "routes",
+      m: "mapOnly",
       b: "bathymetry",
       "/": "search",
       "[": "previous",

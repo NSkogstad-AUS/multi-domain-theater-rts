@@ -28,6 +28,13 @@ import {
   SkipForward,
   Target,
   X,
+  Plane,
+  Anchor,
+  Shield,
+  Radar,
+  Users,
+  Fullscreen,
+  PanelsTopLeft,
 } from "lucide-react";
 import { SceneView } from "../scene/SceneView";
 import { TheaterRenderer, RELIEF } from "../scene/TheaterRenderer";
@@ -165,12 +172,17 @@ export function App() {
   const toggle = (
     key:
       | "labels"
+      | "placeLabels"
       | "grid"
       | "contours"
       | "routes"
       | "bathymetry"
       | "coverage"
-      | "structures",
+      | "structures"
+      | "aerodromes"
+      | "ports"
+      | "militarySites"
+      | "threats",
   ) => setOptions((o) => ({ ...o, [key]: !o[key] }));
   useEffect(() => {
     if (selected && !world?.assets.some((a) => a.id === selected))
@@ -909,42 +921,74 @@ export function App() {
                 </div>
                 {(
                   [
-                    ["labels", "Asset & place labels", Eye],
-                    ["grid", "Distance grid", Grid2X2],
-                    ["contours", "Land & seabed contours", Mountain],
-                    ["routes", "All patrol routes", Route],
-                    ["bathymetry", "Seabed cutaway", Layers],
-                    ["coverage", "Selected coverage radius", Target],
-                    ["structures", "Cities, roads & airfields", Box],
+                    [
+                      "Labels",
+                      [
+                        ["labels", "Asset labels (L)", Eye],
+                        ["placeLabels", "Place names (⇧L)", Compass],
+                      ],
+                    ],
+                    [
+                      "Map",
+                      [
+                        ["grid", "Distance grid", Grid2X2],
+                        ["contours", "Land & seabed contours", Mountain],
+                        ["bathymetry", "Seabed cutaway (B)", Layers],
+                        ["structures", "Cities, roads & airfields", Box],
+                      ],
+                    ],
+                    [
+                      "Facilities",
+                      [
+                        ["aerodromes", "Airports & airbases", Plane],
+                        ["ports", "Ports & naval bases", Anchor],
+                        ["militarySites", "Military sites", Shield],
+                        ["threats", "Hostile radar & missile rings", Radar],
+                      ],
+                    ],
+                    [
+                      "Planning",
+                      [
+                        ["routes", "All patrol routes (R)", Route],
+                        ["coverage", "Selected coverage radius", Target],
+                      ],
+                    ],
                   ] as const
-                ).map(([key, label, Icon]) => (
-                  <label key={key}>
-                    <Icon size={13} />
-                    <span>{label}</span>
-                    <input
-                      type="checkbox"
-                      checked={options[key]}
-                      onChange={() => toggle(key)}
-                    />
-                  </label>
+                ).map(([group, items]) => (
+                  <fieldset key={group} className="layer-group">
+                    <legend>{group}</legend>
+                    {items.map(([key, label, Icon]) => (
+                      <label key={key}>
+                        <Icon size={13} />
+                        <span>{label}</span>
+                        <input
+                          type="checkbox"
+                          checked={options[key]}
+                          onChange={() => toggle(key)}
+                        />
+                      </label>
+                    ))}
+                  </fieldset>
                 ))}
-                <div className="layer-separator" />
-                {DOMAINS.map((d) => (
-                  <label key={d}>
-                    <DomainIcon domain={d} size={13} />
-                    <span>{DOMAIN_NAMES[d]} assets</span>
-                    <input
-                      type="checkbox"
-                      checked={options.domains[d]}
-                      onChange={() =>
-                        setOptions((o) => ({
-                          ...o,
-                          domains: { ...o.domains, [d]: !o.domains[d] },
-                        }))
-                      }
-                    />
-                  </label>
-                ))}
+                <fieldset className="layer-group">
+                  <legend>Assets</legend>
+                  {DOMAINS.map((d) => (
+                    <label key={d}>
+                      <DomainIcon domain={d} size={13} />
+                      <span>{DOMAIN_NAMES[d]}</span>
+                      <input
+                        type="checkbox"
+                        checked={options.domains[d]}
+                        onChange={() =>
+                          setOptions((o) => ({
+                            ...o,
+                            domains: { ...o.domains, [d]: !o.domains[d] },
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                </fieldset>
                 <div className="layer-separator" />
                 <div className="layer-preferences">
                   <span>Remembered on this browser</span>

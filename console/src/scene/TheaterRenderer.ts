@@ -287,6 +287,8 @@ export class TheaterRenderer {
     this.selection.add(this.selectionRing);
     this.coverage = line([], "#6cb79d", 0.38);
     this.scene.add(this.coverage);
+    this.threats.visible = false;
+    this.scene.add(this.threats);
     this.camera.position.set(19000, 23000, 28000);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
@@ -890,10 +892,79 @@ export class TheaterRenderer {
     this.rebuildRoutes();
     this.invalidate();
   }
+  /** Facilities follow their type filter; everything else the names toggle. */
+  private placeVisible(p: ReferencePlace) {
+    return siteKind(p.kind)
+      ? this.options[siteCategory(p.kind)] !== false
+      : this.options.placeLabels !== false;
+  }
+  /** Radar horizon and anti-ship missile envelopes around hostile sites. */
+  private updateThreats(places: ReferencePlace[]) {
+    if (places === this.threatPlaces) return;
+    this.threatPlaces = places;
+    while (this.threats.children.length)
+      disposeObject(this.threats.children[0]);
+    const rings = {
+      radar: [] as THREE.Vector3[],
+      missile: [] as THREE.Vector3[],
+    };
+    for (const p of places) {
+      if (p.kind !== "military-site" || affiliation(p) !== "hostile") continue;
+      const t = threat(
+        p,
+        Math.max(
+          p.position[2],
+          sampleTerrain(this.terrain, p.position[0], p.position[1]),
+        ),
+      );
+      if (!t) continue;
+      const c = this.toScene(p.position);
+      for (let i = 0; i < 96; i++)
+        for (const j of [i, i + 1]) {
+          const a = (j / 96) * Math.PI * 2;
+          rings[t.kind].push(
+            new THREE.Vector3(
+              c.x + Math.cos(a) * t.range,
+              10,
+              c.z + Math.sin(a) * t.range,
+            ),
+          );
+        }
+    }
+    const segments = (
+      points: THREE.Vector3[],
+      material: THREE.LineBasicMaterial,
+    ) => {
+      const lines = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(points),
+        material,
+      );
+      lines.computeLineDistances();
+      lines.renderOrder = 7;
+      this.threats.add(lines);
+    };
+    const style = { color: "#e2523f", transparent: true, depthTest: false };
+    segments(
+      rings.radar,
+      new THREE.LineBasicMaterial({ ...style, opacity: 0.28 }),
+    );
+    segments(
+      rings.missile,
+      new THREE.LineDashedMaterial({
+        ...style,
+        opacity: 0.6,
+        dashSize: 3000,
+        gapSize: 2500,
+      }),
+    );
+    this.invalidate();
+  }
   setOptions(options: ViewOptions) {
     this.options = options;
+    this.threats.visible = options.threats;
     this.mapStructures?.setVisible(options.structures !== false);
     this.detailedTerrain?.setOptions(options.contours, options.bathymetry);
+    this.seabedContours?.setOptions(options.contours, options.bathymetry);
     this.grid.visible = options.grid;
     this.water.material.uniforms.uOpacity.value = options.bathymetry
       ? 0.12

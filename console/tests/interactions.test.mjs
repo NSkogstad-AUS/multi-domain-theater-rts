@@ -123,6 +123,12 @@ test("shortcuts preserve typing, browser commands, composition, and native butto
   assert.equal(shortcutFor(key(" ", { target: button })), undefined);
   assert.equal(shortcutFor(key("f", { target: button })), "focus");
   assert.equal(shortcutFor(key("F", { shiftKey: true })), "follow");
+  assert.equal(shortcutFor(key("l")), "labels");
+  assert.equal(shortcutFor(key("L", { shiftKey: true })), "placeLabels");
+  assert.equal(
+    shortcutFor(key("L", { shiftKey: true, target: editor })),
+    undefined,
+  );
   assert.equal(shortcutFor(key("/")), "search");
   assert.equal(shortcutFor(key("?", { shiftKey: true })), "help");
   assert.equal(shortcutFor(key(".")), "step");
@@ -144,6 +150,21 @@ test("display preferences survive invalid storage and reveal underwater assets w
       '{"labels":false,"grid":"wrong","domains":{"subsurface":false}}',
   });
   assert.equal(options.labels, false);
+  assert.equal(
+    options.placeLabels,
+    false,
+    "legacy combined-label preference is preserved",
+  );
+  const assetsOnly = readViewOptions({
+    getItem: () => '{"labels":true,"placeLabels":false}',
+  });
+  assert.equal(assetsOnly.labels, true);
+  assert.equal(assetsOnly.placeLabels, false);
+  assert.equal(
+    revealAsset(assetsOnly, "air").placeLabels,
+    false,
+    "focusing an asset preserves hidden place references",
+  );
   assert.equal(options.grid, DEFAULT_VIEW.grid);
   assert.equal(options.domains.air, true);
   const revealed = revealAsset(options, "subsurface");
@@ -449,7 +470,7 @@ test("paused asset and place markers match the rendered camera during repeated o
     })),
     scenario: {
       labels: [
-        { name: "Fixed reference", kind: "port", position: [12000, 13000, 0] },
+        { name: "Fixed reference", kind: "island", position: [12000, 13000, 0] },
       ],
     },
   };
@@ -537,9 +558,55 @@ test("paused asset and place markers match the rendered camera during repeated o
   instance.renderFrame(1717);
   for (const visual of instance.visuals.values())
     assertMarker(visual.label, visual.root.position);
+  instance.options.placeLabels = false;
+  instance.renderFrame(1734);
+  assertMarker(
+    instance.placeLabels[0],
+    new THREE.Vector3(12000, 0, -13000),
+    false,
+  );
+  for (const visual of instance.visuals.values())
+    assertMarker(visual.label, visual.root.position);
+  assert.equal(
+    instance.options.labels,
+    true,
+    "hiding places does not hide asset names",
+  );
   assert.deepEqual(
     instance.world,
     original,
     "camera movement must not change simulation coordinates",
   );
+});
+
+test("hiding place names keeps facility markers, outlines and features", () => {
+  const instance = Object.create(TheaterRenderer.prototype);
+  instance.annotations = new THREE.Group();
+  instance.siteHighlight = new THREE.Group();
+  instance.threats = new THREE.Group();
+  instance.grid = new THREE.Group();
+  instance.contours = new THREE.Group();
+  instance.water = { material: { uniforms: { uOpacity: { value: 1 } } } };
+  instance.hoveredPlace = null;
+  instance.rebuildRoutes = () => {};
+  instance.updateSelection = () => {};
+  instance.setOptions({ ...DEFAULT_VIEW, placeLabels: false });
+  assert.equal(instance.annotations.visible, true);
+  assert.equal(instance.siteHighlight.visible, true);
+  assert.equal(instance.options.labels, true);
+  assert.equal(instance.threats.visible, false, "threat rings are opt-in");
+  instance.setOptions({ ...DEFAULT_VIEW, threats: true });
+  assert.equal(instance.threats.visible, true);
+});
+
+test("Center theater returns local harbour exercises to their harbour camera target", () => {
+  const { instance } = rendererState();
+  instance.world.scenario = {
+    harbour: { id: "local" },
+    camera: { position: [10000, 4000, -130000], target: [8000, 0, -133000] },
+  };
+  instance.centerTheater();
+  assert.deepEqual(instance.tween.targetTo.toArray(), [8000, 0, -133000]);
+  assert.deepEqual(instance.tween.to.toArray(), [10000, 4000, -130000]);
+  assert.equal(instance.isFollowing(), false);
 });
