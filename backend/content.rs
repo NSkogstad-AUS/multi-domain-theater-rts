@@ -192,8 +192,8 @@ pub fn validate_scenario(
         "Scenario schemaVersion must be 1"
     );
     ensure!(
-        serde_json::to_vec(s)?.len() <= 400000,
-        "Scenario exceeds 400 KB content budget"
+        serde_json::to_vec(s)?.len() <= 1_500_000,
+        "Scenario exceeds 1.5 MB content budget"
     );
     identifier(&s["id"], "scenario ID", false)?;
     text(&s["name"], "scenario name", 1, 100)?;
@@ -269,7 +269,10 @@ pub fn validate_scenario(
         }
     }
     let assets = s["assets"].as_array().context("Assets must be an array")?;
-    ensure!(assets.len() <= 250, "Scenarios support up to 250 assets");
+    ensure!(
+        assets.len() <= MAX_ASSETS,
+        "Scenarios support up to {MAX_ASSETS} assets"
+    );
     let mut ids = BTreeSet::new();
     let mut points = 0;
     for a in assets {
@@ -277,7 +280,12 @@ pub fn validate_scenario(
         points += spec.route.len();
         ensure!(ids.insert(spec.id), "Duplicate asset ID");
     }
-    ensure!(points <= 4000, "Maximum 4000 waypoints per scenario");
+    ensure!(
+        points <= MAX_WAYPOINTS,
+        "Maximum {MAX_WAYPOINTS} waypoints per scenario"
+    );
+    Environment::read(s.get("environment"))?;
+    crate::harbour::HarbourSpec::read(s, defs, terrain)?;
     Ok(())
 }
 

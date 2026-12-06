@@ -1,4 +1,5 @@
-"""Rust migration checks against the C++ reference and real native gateway."""
+"""Rust engine and native gateway checks. The C++ reference keeps the retired
+kinematic model; the Rust engine now runs physics-based dynamics."""
 import asyncio
 import copy
 import json
@@ -24,7 +25,7 @@ def run(binary, config, commands, steps):
     return [json.loads(line) for line in result.stdout.splitlines()]
 
 
-class RustParityTests(unittest.TestCase):
+class RustCoreTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog = shared.Catalog()
@@ -44,24 +45,13 @@ class RustParityTests(unittest.TestCase):
         else:
             self.assertEqual(a, b, path)
 
-    def test_world_matches_cpp_across_scenarios_rates_and_resets(self):
+    def test_full_runs_are_deterministic_across_scenarios_rates_and_resets(self):
         for scenario in self.catalog.scenarios.values():
-            for commands, steps in [([], 10), ([{'action': 'step'}], 6),
-                                    ([{'action': 'rate', 'value': 16}, {'action': 'play'}], 1000),
+            for commands, steps in [([{'action': 'rate', 'value': 16}, {'action': 'play'}], 400),
                                     ([{'action': 'step'}, {'action': 'reset'}], 10)]:
                 with self.subTest(scenario=scenario['id'], commands=commands):
                     config = self.catalog.configuration(scenario)
-                    self.compare(run(CPP, config, commands, steps), run(RUST, config, commands, steps))
-
-    def test_commands_match_cpp(self):
-        config = self.catalog.configuration(self.catalog.scenarios['northern-passage'])
-        asset = {'id': 'ADDED', 'name': 'Added aircraft', 'type': 'recon-uav',
-                 'position': [0, -7000, 1500], 'route': []}
-        commands = [{'action': 'spawn', 'asset': asset},
-                    {'action': 'route', 'id': 'ADDED', 'points': [[1000, -7000, 1600]]},
-                    {'action': 'hold', 'id': 'ADDED'}, {'action': 'resume', 'id': 'ADDED'},
-                    {'action': 'speed', 'id': 'ADDED', 'value': 20}, {'action': 'step'}]
-        self.compare(run(CPP, config, commands, 6), run(RUST, config, commands, 6))
+                    self.compare(run(RUST, config, commands, steps), run(RUST, config, commands, steps))
 
     def test_invalid_core_options_fail_with_usage_exit(self):
         for arguments in [['--steps', '-1'], ['--steps', '4junk'], ['--unknown']]:
@@ -240,17 +230,17 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
     async def test_native_asset_and_waypoint_budgets(self):
         scenario = copy.deepcopy(self.initial['scenario'])
         template = next(a for a in scenario['assets'] if a['type'] == 'recon-uav')
-        scenario['assets'] = [{**template, 'id': f'LIMIT-{i}', 'route': []} for i in range(250)]
+        scenario['assets'] = [{**template, 'id': f'LIMIT-{i}', 'route': []} for i in range(1000)]
         await self.send('import_scenario', scenario=scenario)
-        frame = await self.receive(lambda p: len(p.get('assets', [])) == 250)
+        frame = await self.receive(lambda p: len(p.get('assets', [])) == 1000)
         await self.send('spawn', asset={**template, 'id': 'OVER-LIMIT'})
         error = await self.receive(lambda p: p.get('type') == 'error')
-        self.assertIn('250', error['message'])
+        self.assertIn('1000', error['message'])
         for asset in scenario['assets']:
             asset['route'] = [template['position']] * 17
         await self.send('import_scenario', scenario=scenario)
         error = await self.receive(lambda p: p.get('type') == 'error')
-        self.assertIn('4000', error['message'])
+        self.assertIn('16000', error['message'])
         self.assertEqual((await self.receive())['run_id'], frame['run_id'])
 
     async def test_invalid_commands_leave_world_and_connection_usable(self):

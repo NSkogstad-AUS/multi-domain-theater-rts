@@ -350,7 +350,7 @@ impl World {
     }
     pub fn load(&mut self, config: &Value, terrain: Arc<Terrain>) -> Result<()> {
         ensure!(
-            serde_json::to_vec(config)?.len() <= 700000,
+            serde_json::to_vec(config)?.len() <= 2_000_000,
             "Content pack exceeds transport budget"
         );
         ensure!(
@@ -359,16 +359,21 @@ impl World {
         );
         let defs = serde_json::from_value(config["definitions"].clone())?;
         let specs: Vec<AssetSpec> = serde_json::from_value(config["scenario"]["assets"].clone())?;
-        ensure!(specs.len() <= 250, "Maximum 250 assets");
+        ensure!(specs.len() <= MAX_ASSETS, "Maximum {MAX_ASSETS} assets");
         ensure!(
             specs.iter().all(|s| s.route.len() <= 500)
-                && specs.iter().map(|s| s.route.len()).sum::<usize>() <= 4000,
+                && specs.iter().map(|s| s.route.len()).sum::<usize>() <= MAX_WAYPOINTS,
             "Waypoint budget exceeded"
         );
         let entities = specs
             .into_iter()
             .map(|s| Self::make_entity(s, &defs, &terrain))
             .collect::<Result<Vec<_>>>()?;
+        let environment = Environment::read(config["scenario"].get("environment"))?;
+        let harbour = crate::harbour::HarbourSpec::read(&config["scenario"], &defs, &terrain)?
+            .map(crate::harbour::HarbourState::new);
+        self.harbour = harbour;
+        self.environment = environment;
         self.entities = entities;
         self.initial = self.entities.clone();
         self.terrain = Some(terrain);
@@ -434,7 +439,10 @@ impl World {
                 }
             }
             "spawn" => {
-                ensure!(self.entities.len() < 250, "Maximum 250 assets");
+                ensure!(
+                    self.entities.len() < MAX_ASSETS,
+                    "Maximum {MAX_ASSETS} assets"
+                );
                 let spec = content::validate_asset(
                     &c["asset"],
                     &self.typed_definitions,
@@ -448,7 +456,7 @@ impl World {
                     spec.route.len() <= 500
                         && spec.route.len()
                             + self.entities.iter().map(|e| e.route.len()).sum::<usize>()
-                            <= 4000,
+                            <= MAX_WAYPOINTS,
                     "Waypoint budget exceeded"
                 );
                 let entity = Self::make_entity(
