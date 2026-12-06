@@ -139,11 +139,8 @@ export function AssetInspector({
         </button>
       </div>
       <div className="asset-identity">
-        <span
-          className="identity-symbol"
-          style={{ color: TEAM_COLORS[a.team] }}
-        >
-          <DomainIcon domain={a.domain} size={27} />
+        <span className="identity-symbol">
+          <UnitIcon asset={a} size={27} />
         </span>
         <div>
           <h2>{a.name}</h2>
@@ -159,7 +156,7 @@ export function AssetInspector({
           {a.team === "blue"
             ? "Friendly"
             : a.team === "red"
-              ? "Opposing"
+              ? "Hostile"
               : "Neutral"}
         </span>
         <span className="state-label">{a.status}</span>

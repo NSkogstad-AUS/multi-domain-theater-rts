@@ -215,9 +215,9 @@ export const DOMAIN_NAMES: Record<Domain, string> = {
   ground: "Ground",
 };
 export const TEAM_COLORS: Record<Team, string> = {
-  blue: "#2cbb69",
-  red: "#df7c35",
-  neutral: "#6799d5",
+  blue: "#6799d5",
+  red: "#e2523f",
+  neutral: "#2cbb69",
 };
 export const formatTime = (seconds: number) => {
   const s = Math.floor(seconds);

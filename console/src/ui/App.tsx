@@ -666,11 +666,8 @@ export function App() {
                               onClick={() => onSelect(a.id)}
                               onDoubleClick={() => focusAsset(a.id)}
                             >
-                              <span
-                                className="unit-symbol"
-                                style={{ color: TEAM_COLORS[a.team] }}
-                              >
-                                <DomainIcon domain={domain} />
+                              <span className="unit-symbol">
+                                <UnitIcon asset={a} size={18} />
                               </span>
                               <span className="unit-copy">
                                 <strong>{a.name}</strong>
@@ -966,18 +963,30 @@ export function App() {
               </div>
             )}
             <div className="map-legend">
-              <span>
-                <i className="team-dot blue" />
-                Friendly
-              </span>
-              <span>
-                <i className="team-dot red" />
-                Opposing
-              </span>
-              <span>
-                <i className="team-dot neutral" />
-                Neutral
-              </span>
+              {(
+                [
+                  [
+                    "friend",
+                    "Friendly",
+                    '<rect x="3" y="7" width="26" height="18"/>',
+                  ],
+                  ["hostile", "Hostile", '<path d="M16 3 29 16 16 29 3 16Z"/>'],
+                  [
+                    "neutral",
+                    "Neutral",
+                    '<rect x="6" y="6" width="20" height="20"/>',
+                  ],
+                ] as const
+              ).map(([side, name, frame]) => (
+                <span key={side} className={`legend-${side}`}>
+                  <svg
+                    viewBox="0 0 32 32"
+                    aria-hidden="true"
+                    dangerouslySetInnerHTML={{ __html: frame }}
+                  />
+                  {name}
+                </span>
+              ))}
               {options.bathymetry && (
                 <span title="No seabed coverage. Waterborne routes remain blocked.">
                   <i className="depth-unknown-swatch" />

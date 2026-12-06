@@ -603,7 +603,7 @@ export class TheaterRenderer {
     const label = document.createElement("button");
     label.className = `asset-marker team-${a.team}`;
     label.style.setProperty("--team", TEAM_COLORS[a.team]);
-    label.innerHTML = `<span class="marker-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">${markerIcons[a.domain]}</svg></span><span class="marker-copy"><span class="marker-name"></span><span class="marker-detail"></span></span>`;
+    label.innerHTML = `<span class="marker-symbol">${unitSymbol(a.type, a.domain, a.team, markerIcons[a.domain])}</span><span class="marker-copy"><span class="marker-name"></span><span class="marker-detail"></span></span>`;
     const text = label.querySelector(".marker-name") as HTMLElement,
       detail = label.querySelector(".marker-detail") as HTMLElement;
     text.textContent = a.name;
@@ -764,53 +764,52 @@ export class TheaterRenderer {
       this.annotations.add(line(points, "#c4b488", 0.4));
     }
     for (const [index, place] of (this.world.scenario.labels ?? []).entries()) {
-      const el = document.createElement("button");
-      const site = ["airbase", "naval-base", "airport", "port"].includes(
-        place.kind ?? "",
-      );
-      el.type = "button";
-      el.className = `place-label ${site ? "reference-site" : place.kind === "city" ? "geographic-label city-label" : "geographic-label"}`;
-      el.title = `${place.name} · Click to inspect · Double-click to anchor`;
-      el.setAttribute("aria-label", `Inspect ${place.name}`);
-      if (site) {
-        const symbol = document.createElement("span");
-        symbol.className = "reference-symbol";
-        const icon =
-          place.kind === "airbase"
-            ? '<path d="m5 3 4-2 10 20-4 2Z M3 14l18-6"/>'
-            : place.kind === "airport"
-              ? '<path d="m3 13 8-3V3l1-1 1 1v7l8 3v2l-8-1v6l3 2H8l3-2v-6l-8 1Z"/>'
-              : '<circle cx="12" cy="4" r="2"/><path d="M12 6v15M7 10h10M3 14v3q9 9 18 0v-3M3 14l4 2m14-2-4 2"/>';
-        symbol.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg>`;
-        el.appendChild(symbol);
-      }
-      const text = document.createElement("span");
-      text.className = "reference-name";
-      text.textContent = place.name;
-      el.appendChild(text);
-      el.addEventListener("pointerdown", (event) => event.stopPropagation());
-      el.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.onPlaceSelect(index);
-      });
-      el.addEventListener("dblclick", (event) => {
-        event.stopPropagation();
-        this.onPlaceActivate(index);
-      });
-      el.addEventListener("pointerenter", () => {
-        this.hoveredPlace = index;
-        this.updateSiteHighlight();
-      });
-      el.addEventListener("pointerleave", () => {
-        if (this.hoveredPlace !== index) return;
-        this.hoveredPlace = null;
-        this.updateSiteHighlight();
-      });
-      this.overlay.appendChild(el);
-      this.placeLabels.push(el);
+      if (place.id) continue;
+      this.placeLabels.push(this.makePlaceLabel(place, index));
     }
     this.hoveredPlace = null;
     this.updateSiteHighlight();
+  }
+  private makePlaceLabel(place: ReferencePlace, index: number) {
+    const el = document.createElement("button");
+    const site = siteKind(place.kind);
+    el.type = "button";
+    el.className = `place-label ${site ? "reference-site" : place.kind === "city" ? "geographic-label city-label" : localityKind(place.kind) ? "geographic-label locality-label" : "geographic-label"}`;
+    el.title = `${place.name} · Click to inspect · Double-click to anchor`;
+    el.setAttribute("aria-label", `Inspect ${place.name}`);
+    if (site) {
+      const side = affiliation(place);
+      el.classList.add(`affiliation-${side}`);
+      el.title = `${place.name} · ${AFFILIATION_NAMES[side]} · Click to inspect · Double-click to anchor`;
+      const symbol = document.createElement("span");
+      symbol.className = "reference-symbol";
+      symbol.innerHTML = installationSymbol(place, side);
+      el.appendChild(symbol);
+    }
+    const text = document.createElement("span");
+    text.className = "reference-name";
+    text.textContent = place.name;
+    el.appendChild(text);
+    el.addEventListener("pointerdown", (event) => event.stopPropagation());
+    el.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.onPlaceSelect(index);
+    });
+    el.addEventListener("dblclick", (event) => {
+      event.stopPropagation();
+      this.onPlaceActivate(index);
+    });
+    el.addEventListener("pointerenter", () => {
+      this.hoveredPlace = index;
+      this.updateSiteHighlight();
+    });
+    el.addEventListener("pointerleave", () => {
+      if (this.hoveredPlace !== index) return;
+      this.hoveredPlace = null;
+      this.updateSiteHighlight();
+    });
+    this.overlay.appendChild(el);
+    return el;
   }
 
   private async loadSites() {
