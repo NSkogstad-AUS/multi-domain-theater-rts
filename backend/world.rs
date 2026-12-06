@@ -291,6 +291,9 @@ impl World {
         Ok(())
     }
     fn restart(&mut self) {
+        if let Some(harbour) = &mut self.harbour {
+            harbour.reset();
+        }
         self.tick = 0;
         self.sequence = 0;
         self.running = false;
@@ -304,6 +307,20 @@ impl World {
     pub fn command(&mut self, c: &Value) -> Result<()> {
         let action = c["action"].as_str().context("Command requires an action")?;
         ensure!(self.terrain.is_some(), "Load a scenario first");
+        if action.starts_with("harbour_") {
+            let harbour = self
+                .harbour
+                .as_mut()
+                .context("This scenario has no harbour exercise")?;
+            let vessel = self
+                .entities
+                .iter_mut()
+                .find(|e| e.id == harbour.vessel_id)
+                .context("Harbour vessel is missing")?;
+            let text = harbour.command(action, vessel)?;
+            self.event(text);
+            return Ok(());
+        }
         match action {
             "play" => {
                 self.running = true;
@@ -361,6 +378,16 @@ impl World {
                     .iter()
                     .position(|e| e.id == id)
                     .context("Unknown asset")?;
+                if let Some(harbour) = &self.harbour {
+                    ensure!(action!="remove"||harbour.vessel_id!=id,"This harbour exercise requires its launch; load another scenario to remove it");
+                    if harbour.controls(id) {
+                        ensure!(!["route", "remove"].contains(&action), "Finish or reset the harbour transit before editing its route or removing its vessel");
+                        ensure!(
+                            action != "resume" || harbour.stage != "berthed",
+                            "Use Depart to leave the harbour berth"
+                        );
+                    }
+                }
                 match action {
                     "remove" => {
                         let e = self.entities.remove(index);
@@ -441,6 +468,7 @@ impl World {
             running: self.running,
             rate: self.rate,
             scenario: &self.scenario,
+            harbour: self.harbour.as_ref(),
             assets: &self.entities,
             events: &self.events,
             sensor_time: crate::timestamp(),
@@ -460,6 +488,8 @@ pub struct Snapshot<'a> {
     running: bool,
     rate: u32,
     scenario: &'a Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    harbour: Option<&'a crate::harbour::HarbourState>,
     assets: &'a [Entity],
     events: &'a [Value],
     pub sensor_time: f64,
