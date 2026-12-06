@@ -568,6 +568,46 @@ impl World {
     }
 }
 
+impl World {
+    /// Per-tick state only: no scenario, definitions, terrain or routes.
+    /// Valid only against a full snapshot with the same assets and routes.
+    pub fn motion(&mut self) -> Motion<'_> {
+        let seq = self.sequence;
+        self.sequence += 1;
+        Motion {
+            r#type: "motion",
+            generation: self.generation,
+            seq,
+            tick: self.tick,
+            time: self.time(),
+            running: self.running,
+            rate: self.rate,
+            harbour: self.harbour.as_ref(),
+            fields: &MOTION_FIELDS,
+            assets: self.entities.iter().map(Moving::from).collect(),
+            events: &self.events,
+            sensor_time: crate::timestamp(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct Motion<'a> {
+    r#type: &'static str,
+    generation: u64,
+    pub seq: u64,
+    tick: u64,
+    time: f64,
+    running: bool,
+    rate: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    harbour: Option<&'a crate::harbour::HarbourState>,
+    fields: &'static [&'static str],
+    assets: Vec<Moving<'a>>,
+    events: &'a [Value],
+    pub sensor_time: f64,
+}
+
 #[derive(Serialize)]
 pub struct Snapshot<'a> {
     r#type: &'static str,

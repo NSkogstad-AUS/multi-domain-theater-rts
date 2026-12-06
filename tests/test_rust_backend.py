@@ -173,6 +173,36 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
             normal = await self.receive(lambda p: p.get('type') == 'world' and p['state_id'] == packet['state_id'])
             self.assertEqual(normal['assets'], packet['assets'])
 
+    async def test_running_compact_stream_sends_motion_that_merges_into_full_frames(self):
+        from websockets.asyncio.client import connect
+        async with connect(f'ws://127.0.0.1:{self.port}/?compact=1', proxy=None) as compact:
+            full = json.loads(await asyncio.wait_for(compact.recv(), 2))
+            await self.send('play')
+            sizes, motion = [], None
+            while len(sizes) < 5:
+                raw = await asyncio.wait_for(compact.recv(), 2)
+                packet = json.loads(raw)
+                if packet['type'] == 'world':
+                    full = packet
+                elif packet['type'] == 'motion':
+                    self.assertEqual(packet['static_id'], full['static_id'])
+                    self.assertNotIn('route', packet['fields'])
+                    sizes.append(len(raw)); motion = packet
+            self.assertLess(max(sizes), len(json.dumps(full)) * .5)
+            normal = await self.receive(lambda p: p.get('state_id') == motion['state_id'])
+            merged = {**full, **{k: v for k, v in motion.items() if k not in ('type', 'fields', 'assets')}}
+            merged['assets'] = [{**a, **dict(zip(motion['fields'], row))} for a, row in zip(full['assets'], motion['assets'])]
+            self.assertEqual(merged['assets'], normal['assets'])
+            self.assertEqual(merged['time'], normal['time'])
+        await self.send('pause')
+        paused = await self.receive(lambda p: p.get('type') == 'world' and not p['running'])
+        await self.stop()
+        records = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertIn('motion', {row['kind'] for row in records})
+        await self.start('--replay', str(self.log))
+        replayed = await self.receive(lambda p: p.get('state_id') == paused['state_id'])
+        self.assertEqual(replayed['assets'], paused['assets'])
+
     async def test_paused_heartbeats_keep_live_edits_and_replay_without_repeated_world_data(self):
         first = self.initial
         next_frame = await self.receive(lambda p: p.get('seq', 0) > first['seq'])

@@ -25,12 +25,12 @@ use std::{
 use theater::{
     content::Catalog,
     timestamp,
-    world::{Snapshot, World},
+    world::{Motion, Snapshot, World},
 };
 use tokio::sync::{oneshot, watch};
 
 const SEND_TIMEOUT: Duration = Duration::from_millis(500);
-const MAX_MESSAGE: usize = 2_000_000;
+const MAX_MESSAGE: usize = 4_000_000;
 
 struct Options {
     port: u16,
@@ -84,9 +84,53 @@ struct Request {
 }
 #[derive(Clone)]
 struct PublishedFrame {
+    /// Latest full frame; static content (scenario, routes, catalog) is current.
     full: Utf8Bytes,
+    /// Per-tick state since `full`, while static content is unchanged.
+    motion: Option<Utf8Bytes>,
+    static_id: Option<String>,
     state_id: Option<String>,
     heartbeat: Option<Utf8Bytes>,
+}
+impl PublishedFrame {
+    /// The complete world frame, for clients that do not merge motion frames.
+    fn complete(&self) -> Utf8Bytes {
+        if self.motion.is_none() && self.heartbeat.is_none() {
+            return self.full.clone();
+        }
+        let mut world: Value = serde_json::from_str(&self.full).unwrap_or_default();
+        for delta in [&self.motion, &self.heartbeat].into_iter().flatten() {
+            if let Ok(delta) = serde_json::from_str::<Value>(delta) {
+                merge(&mut world, &delta);
+            }
+        }
+        world.to_string().into()
+    }
+}
+/// Apply a motion or heartbeat frame to a full world frame.
+fn merge(world: &mut Value, delta: &Value) {
+    let Some(fields) = delta.as_object() else {
+        return;
+    };
+    let names: Vec<&str> = delta["fields"]
+        .as_array()
+        .map(|f| f.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    for (key, value) in fields {
+        match key.as_str() {
+            "type" | "fields" => (),
+            "assets" => {
+                if let (Some(assets), Some(rows)) = (world[key].as_array_mut(), value.as_array()) {
+                    for (asset, row) in assets.iter_mut().zip(rows) {
+                        for (name, v) in names.iter().zip(row.as_array().into_iter().flatten()) {
+                            asset[*name] = v.clone();
+                        }
+                    }
+                }
+            }
+            _ => world[key] = value.clone(),
+        }
+    }
 }
 #[derive(Clone)]
 struct AppState {
@@ -150,7 +194,8 @@ struct Engine {
     world: World,
     catalog: Catalog,
     edit_revision: u64,
-    record_full_frame: bool,
+    /// Static identity of the last full frame published.
+    published_static: Option<String>,
 }
 impl Engine {
     fn new(options: &Options) -> Result<Self> {
@@ -168,7 +213,7 @@ impl Engine {
             world,
             catalog,
             edit_revision: 0,
-            record_full_frame: true,
+            published_static: None,
         })
     }
     fn command(&mut self, c: &Value) -> Result<()> {
@@ -218,8 +263,22 @@ struct LiveFrame<'a> {
     replay: bool,
     sent_at: f64,
     catalog: &'a Value,
+    static_id: String,
     state_id: String,
 }
+#[derive(Serialize)]
+struct LiveMotion<'a> {
+    #[serde(flatten)]
+    world: Motion<'a>,
+    run_id: String,
+    replay: bool,
+    sent_at: f64,
+    static_id: String,
+    state_id: String,
+}
+/// Full frames only when static content changes (load, reset, edits, harbour
+/// route changes); per-tick motion frames while running; heartbeats while idle.
+/// Recordings store the same rows, so long runs stay small.
 fn publish(
     engine: &mut Engine,
     session: &str,
@@ -227,47 +286,82 @@ fn publish(
     recorder: &Recorder,
 ) -> Result<()> {
     let run_id = format!("{session}:{}", engine.world.generation);
-    let record_full_frame = engine.record_full_frame || engine.world.running;
-    let frame = LiveFrame {
-        state_id: format!("{run_id}:{}:{}", engine.world.tick, engine.edit_revision),
-        run_id,
-        replay: false,
-        sent_at: timestamp(),
-        catalog: &engine.catalog.summaries,
-        world: engine.world.snapshot(),
-    };
-    let raw = serde_json::to_string(&frame)?;
-    ensure!(
-        raw.len() <= MAX_MESSAGE,
-        "World frame exceeds transport budget"
+    let static_id = format!(
+        "{run_id}:{}:{}",
+        engine.edit_revision, engine.world.revision
     );
-    if record_full_frame {
+    let state_id = format!("{static_id}:{}", engine.world.tick);
+    let previous = latest
+        .borrow()
+        .clone()
+        .filter(|_| engine.published_static.as_ref() == Some(&static_id));
+    let Some(previous) = previous else {
+        let frame = LiveFrame {
+            static_id: static_id.clone(),
+            state_id: state_id.clone(),
+            run_id,
+            replay: false,
+            sent_at: timestamp(),
+            catalog: &engine.catalog.summaries,
+            world: engine.world.snapshot(),
+        };
+        let raw = serde_json::to_string(&frame)?;
+        ensure!(
+            raw.len() <= MAX_MESSAGE,
+            "World frame exceeds transport budget"
+        );
         recorder.record("world", &raw)?;
-        engine.record_full_frame = false;
-    } else {
-        // Reconstruct the identical paused frame during replay without writing
-        // the unchanged terrain, catalog, scenario and routes every 100 ms.
-        recorder.record(
-            "heartbeat",
-            &serde_json::to_string(&json!({
-                "seq": frame.world.seq,
-                "sensor_time": frame.world.sensor_time,
-                "sent_at": frame.sent_at,
-            }))?,
-        )?;
-    }
-    let heartbeat = if record_full_frame {
-        None
-    } else {
-        Some(json!({
-        "type": "heartbeat", "run_id": frame.run_id, "state_id": frame.state_id,
-        "seq": frame.world.seq, "sensor_time": frame.world.sensor_time, "sent_at": frame.sent_at,
-    }).to_string().into())
+        engine.published_static = Some(static_id.clone());
+        latest.send_replace(Some(PublishedFrame {
+            full: raw.into(),
+            motion: None,
+            static_id: Some(static_id),
+            state_id: Some(state_id),
+            heartbeat: None,
+        }));
+        return Ok(());
     };
+    if previous.state_id.as_ref() != Some(&state_id) {
+        let frame = LiveMotion {
+            static_id: static_id.clone(),
+            state_id: state_id.clone(),
+            run_id,
+            replay: false,
+            sent_at: timestamp(),
+            world: engine.world.motion(),
+        };
+        let raw = serde_json::to_string(&frame)?;
+        ensure!(
+            raw.len() <= MAX_MESSAGE,
+            "Motion frame exceeds transport budget"
+        );
+        recorder.record("motion", &raw)?;
+        latest.send_replace(Some(PublishedFrame {
+            motion: Some(raw.into()),
+            state_id: Some(state_id),
+            heartbeat: None,
+            ..previous
+        }));
+        return Ok(());
+    }
+    // Unchanged state: a tiny freshness packet. Replay rebuilds the frame.
+    let seq = engine.world.sequence;
+    engine.world.sequence += 1;
+    let (sensor_time, sent_at) = (timestamp(), timestamp());
+    recorder.record(
+        "heartbeat",
+        &json!({"seq": seq, "sensor_time": sensor_time, "sent_at": sent_at}).to_string(),
+    )?;
     latest.send_replace(Some(PublishedFrame {
-        full: raw.into(),
-        state_id: Some(frame.state_id),
-        heartbeat,
+        heartbeat: Some(
+            json!({
+                "type": "heartbeat", "run_id": run_id, "state_id": state_id,
+                "seq": seq, "sensor_time": sensor_time, "sent_at": sent_at,
+            })
+            .to_string()
+            .into(),
+        ),
+        ..previous
     }));
     Ok(())
 }
@@ -275,7 +369,6 @@ fn execute(engine: &mut Engine, request: Request, recorder: &Recorder) -> Result
     let result = engine.command(&request.command);
     if result.is_ok() {
         engine.edit_revision += 1;
-        engine.record_full_frame = true;
         recorder.record("command", &serde_json::to_string(&request.command)?)?;
     }
     let _ = request.reply.send(result.map_err(|e| e.to_string()));
@@ -340,7 +433,7 @@ fn replay(
             return Ok(());
         }
         let row: Value = serde_json::from_str(&line?)?;
-        if row["kind"] != "world" && row["kind"] != "heartbeat" {
+        if !["world", "motion", "heartbeat"].contains(&row["kind"].as_str().unwrap_or("")) {
             continue;
         }
         let at = row["recorded_at"]
@@ -369,6 +462,16 @@ fn replay(
             let packet = row["data"].clone();
             last_world = Some(packet.clone());
             packet
+        } else if row["kind"] == "motion" {
+            let world = last_world
+                .as_mut()
+                .context("Recording motion requires a world frame")?;
+            ensure!(
+                row["data"]["static_id"] == world["static_id"],
+                "Recording motion does not match its world frame"
+            );
+            merge(world, &row["data"]);
+            world.clone()
         } else {
             let mut packet = last_world
                 .clone()
@@ -403,6 +506,8 @@ fn replay(
         packet["sensor_time"] = json!(now - age);
         latest.send_replace(Some(PublishedFrame {
             full: serde_json::to_string(&packet)?.into(),
+            motion: None,
+            static_id: None,
             state_id: packet["state_id"].as_str().map(str::to_owned),
             heartbeat: None,
         }));
@@ -445,27 +550,36 @@ async fn send(socket: &mut WebSocket, message: Message) -> bool {
     )
 }
 async fn client(mut socket: WebSocket, mut state: AppState, compact: bool) {
-    let initial = state.latest.borrow_and_update().clone();
+    let mut delivered_static = None;
     let mut delivered_state = None;
-    if let Some(packet) = initial {
-        delivered_state = packet.state_id;
-        if !send(&mut socket, Message::Text(packet.full)).await {
-            return;
-        }
-    }
+    let mut packet = state.latest.borrow_and_update().clone();
     loop {
+        if let Some(packet) = packet.take() {
+            // Compact clients merge motion onto the last full frame they hold.
+            let mut messages = Vec::with_capacity(2);
+            if !compact {
+                messages.push(packet.complete());
+            } else if packet.static_id.is_none() || packet.static_id != delivered_static {
+                messages.push(packet.full.clone());
+                messages.extend(packet.motion.clone());
+            } else if packet.state_id == delivered_state {
+                messages.extend(packet.heartbeat.clone());
+            } else {
+                messages.extend(packet.motion.clone());
+            }
+            delivered_static = packet.static_id;
+            delivered_state = packet.state_id;
+            for raw in messages {
+                if !send(&mut socket, Message::Text(raw)).await {
+                    return;
+                }
+            }
+        }
         tokio::select! {
             _=state.stop.changed()=>return,
             changed=state.latest.changed()=> {
                 if changed.is_err() {return;}
-                let packet=state.latest.borrow_and_update().clone();
-                if let Some(packet)=packet {
-                    let raw = if compact && packet.state_id.is_some() && packet.state_id == delivered_state {
-                        packet.heartbeat.unwrap_or(packet.full)
-                    } else { packet.full };
-                    delivered_state = packet.state_id;
-                    if !send(&mut socket,Message::Text(raw)).await {return;}
-                }
+                packet=state.latest.borrow_and_update().clone();
             }
             received=socket.recv()=> {
                 let raw=match received {
