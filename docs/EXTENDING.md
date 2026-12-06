@@ -105,23 +105,23 @@ The coordinate conversion is local and approximate; it does not model Earth curv
 
 ## Add a system
 
-The C++ `World` owns typed `Entity` state and a named system registry. It advances every registered system with `dt = 0.02` seconds. Rates perform additional fixed steps; camera frames and network delivery do not drive physics.
+The Rust `World` in `backend/world.rs` owns typed `Entity` state and an ordered system registry. It advances every registered system with `dt = 0.02` seconds. Rates perform additional fixed steps; camera frames and network delivery do not drive physics.
 
-For example, add a C++ system function in its own file and register it in `World::World()`:
+For example, add a Rust system function in its own module and register it in `World::new()`:
 
-```cpp
-registerSystem("my-system", [](World& world, double dt) {
-    for (auto& entity : world.entities) {
+```rust
+world.register_system("my-system", |world, dt| {
+    for entity in &mut world.entities {
         // Update explicitly owned state using dt and world terrain/state.
     }
 });
 ```
 
-The current registry is ordered by system name. If systems depend on one another, choose explicit ordered names or replace the map with a scheduled dependency list and test the ordering. Keep changes to unrelated state out of each system. Add source files to the `theater_sim` target in CMakeLists.txt.
+Systems run in registration order; replacing a named system retains its position. Register dependencies first and test their ordering. Keep changes to unrelated state out of each system. Declare new modules in `backend/lib.rs`. The core contains no networking or recording dependencies in its state or stepping functions.
 
-Add state fields to `Entity` and its JSON serialization in `world.cpp`. Mirror the wire type in `console/src/simulation/types.ts`, then add an inspector or layer that reads it. The renderer does not own simulation decisions.
+Add state fields to `Entity` in `backend/world.rs`; Serde serializes the wire fields, while `#[serde(skip)]` keeps internal dynamics private. Mirror the wire type in `console/src/simulation/types.ts`, then add an inspector or layer that reads it. The renderer does not own simulation decisions.
 
-For a command: validate it in `bridge/theater_server.py`, implement it in `World::command`, and add a regression test against the real binary or gateway. An `ack` means gateway acceptance/delivery; world frames remain authoritative for the result. C++ errors are sent to the client as errors.
+For a command: implement it in `World::command` and validate edits there using the helpers in `backend/content.rs`, so both the standalone core and WebSocket gateway enforce the same rules. Catalog commands such as scenario import and reload are validated by the server before loading. Add a regression test against the real binary or gateway. An `ack` means the Rust engine accepted and applied the command; world frames contain the resulting state. Validation errors are returned to the originating client without changing the active scenario. Use `theater-core --steps N` with JSONL commands on standard input for deterministic, unpaced core checks.
 
 ## Presentation
 
@@ -132,6 +132,9 @@ The scene displays physical coordinates at 1:1 vertical scale: one metre up is t
 ## Validate an addition
 
 ```sh
+cargo build --release --locked
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
 cmake --build build
 uv run python -m unittest discover -s tests -v
 npm test --prefix console
@@ -140,3 +143,31 @@ npm run format:check --prefix console
 ```
 
 Then reload content, load the exercise paused, inspect the new asset, focus/follow it, run and pause, and export/re-import the scenario. Test malformed input and domain boundary behavior when adding new parameters.
+
+## Regional reference locations and contours
+
+Scenario `labels` may include `kind` (`airbase`, `naval-base`, `airport`, `port`, `city`, `island`), `description`, `sourceName`, `sourceUrl` (HTTP/HTTPS), and `geographic: {latitude, longitude}`. Keep published WGS84 coordinates and convert them with the terrain's local mapping: north = (latitude − center.latitude) × 111320; east = (longitude − center.longitude) × 111320 × cos(center.latitude). The gateway rejects geographic/scene coordinates differing by more than one metre. Elevation uses the model sample; reference markers do not impose movement constraints or instantiate forces. Public coordinate precision does not establish source positional accuracy.
+
+`view: {bathymetry: true, contours: true}` supplies initial scene layer choices when switching scenarios. Terrain metadata and its detail manifest may include the same ascending `contourLevels` array (1–32 values, −12000 to 20000 metres), and `zeroIsNoData`. Set the latter to `false` when zero is a legitimate model elevation; it must agree across the pack. Regional camera bounds, navigation speed, far clipping and distance grid scale with terrain extent. Scenario camera coordinates retain the existing Three.js east/up/south convention; asset and label positions remain east/north/altitude.
+
+Taiwan can be reproduced with `uv run --group terrain python tools/import_taiwan.py`, then `uv run --group terrain python tools/build_taiwan_scenario.py`. The importer reuses checksummed NOAA source exports; the scenario builder uses retained public reference coordinates. Original downloads remain available for provenance and do not enter the runtime bundle. The local equirectangular display approximates geodesic distances across a regional area; do not present its distances as survey measurements.
+
+## City and airfield meshes
+
+Run `uv run --group terrain python tools/import_map_structures.py` to acquire
+and rebuild the Taiwan OpenStreetMap geometry. The tool caches verified public
+source responses, joins multipolygon rings including courtyards, retains height
+and building-part tags, and calls `tools/build_map_structures.mjs` to bake the
+meshes. The builder uses the finest local terrain samples for scenery placement.
+Source imports are explicit authoring steps; the browser makes no OSM requests.
+
+`MapStructures.ts` discovers the optional local
+`/terrains/<id>/structures/manifest.json`. A missing layer is normal for other
+packs. Geometry uses batched material groups, half-metre local quantization,
+immutable hashed filenames, checksummed transfers, and bounded nearby tile
+loading. Distant views use urban areas, arterial streets, large buildings and
+airfield outlines; close views reveal all retained footprints. The renderer
+keeps the same east/up/south mapping and true vertical scale as terrain.
+**Cities, roads & airfields** in Layers controls this scenery independently of
+asset visibility and annotations. Retain ODbL attribution when distributing a
+pack or extending these data.
