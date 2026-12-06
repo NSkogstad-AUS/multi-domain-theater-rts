@@ -10,7 +10,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { DomainIcon } from "./DomainIcon";
+import { HarbourControls } from "./HarbourControls";
+import { DomainIcon, UnitIcon } from "./DomainIcon";
 import { DOMAIN_NAMES, geographic, TEAM_COLORS } from "../simulation/types";
 import type { Asset, World } from "../simulation/types";
 import { parseRoute } from "./interactions";
@@ -39,6 +40,10 @@ export function AssetInspector({
 }: Props) {
   const d = world.definitions[a.type],
     geo = geographic(world.terrain, a.position);
+  const harbourVessel = world.harbour?.vesselId === a.id;
+  const harbourActive =
+    harbourVessel && !["ready", "complete"].includes(world.harbour!.stage);
+  const berthed = harbourVessel && world.harbour?.stage === "berthed";
   const [speed, setSpeed] = useState(String(a.cruiseSpeed));
   const [editing, setEditing] = useState(false),
     [route, setRoute] = useState("");
@@ -78,6 +83,12 @@ export function AssetInspector({
     }
   };
   const editRoute = () => {
+    if (harbourActive) {
+      onError(
+        "Finish or reset the harbour transit before editing its exercise route.",
+      );
+      return;
+    }
     setRoute(a.route.map((p) => p.join(", ")).join("\n"));
     setRouteError("");
     setEditing(true);
@@ -244,7 +255,7 @@ export function AssetInspector({
             Hold position
           </button>
           <button
-            disabled={!enabled || !a.holding || !a.route.length}
+            disabled={!enabled || !a.holding || !a.route.length || berthed}
             onClick={() => command("resume", { id: a.id })}
           >
             <Play size={12} />

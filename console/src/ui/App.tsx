@@ -96,6 +96,7 @@ export function App() {
     searchInput = useRef<HTMLInputElement>(null);
   const shortcutHandler = useRef<(event: KeyboardEvent) => void>(() => {});
   const asset = world?.assets.find((a) => a.id === selected) ?? null;
+  const cameraScope = world?.scenario.harbour ? "harbour" : "theater";
   const enabled = connected && !stale && !!world && !world.replay;
   const onReady = useCallback((instance: TheaterRenderer | null) => {
     renderer.current = instance;
@@ -890,8 +891,8 @@ export function App() {
                 <Grid2X2 size={15} />
               </button>
               <button
-                title="Center theater (H)"
-                aria-label="Center theater"
+                title={`Center ${cameraScope} (H)`}
+                aria-label={`Center ${cameraScope}`}
                 onClick={centerTheater}
               >
                 <Maximize2 size={15} />

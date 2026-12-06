@@ -1267,4 +1267,40 @@ button.place-label .reference-name {
   padding: 8px 12px;
 }
 
+.harbour-controls > h3 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.harbour-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 12px 0;
+}
+.harbour-actions button {
+  min-width: 0;
+  font-size: 12px;
+  padding: 6px 4px;
+}
+.harbour-controls details {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #aaa;
+}
+.harbour-controls summary {
+  cursor: pointer;
+  color: #ccc;
+}
+.harbour-controls a {
+  color: #ccc;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.harbour-scope {
+  padding: 8px;
+  background: #242424;
+  border: 1px solid #444;
+}
+
 }
