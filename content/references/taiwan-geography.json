@@ -1,0 +1,97 @@
+{
+  "source": "https://en.wikipedia.org/w/api.php?action=query&prop=coordinates&titles=Taiwan%7CPenghu%7CKinmen%7CMatsu+Islands%7COrchid+Island%7CGreen+Island%2C+Taiwan%7CYonaguni%7CIshigaki+Island%7CBatanes%7CPratas+Island%7CTaipei%7CTaichung%7CKaohsiung%7CFuzhou%7CXiamen%7CQuanzhou%7CYushan&format=json&colimit=max&redirects=1",
+  "places": {
+    "Batanes": {
+      "lat": 20.58,
+      "lon": 121.9,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Fuzhou": {
+      "lat": 26.0743,
+      "lon": 119.2964,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Green Island, Taiwan": {
+      "lat": 22.6667,
+      "lon": 121.483,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Ishigaki Island": {
+      "lat": 24.44,
+      "lon": 124.22,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Kaohsiung": {
+      "lat": 22.615,
+      "lon": 120.2975,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Kinmen": {
+      "lat": 24.44,
+      "lon": 118.33,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Matsu Islands": {
+      "lat": 26.15111111,
+      "lon": 119.92722222,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Orchid Island": null,
+    "Penghu": {
+      "lat": 23.5675,
+      "lon": 119.5775,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Pratas Island": {
+      "lat": 20.70222222,
+      "lon": 116.7275,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Quanzhou": {
+      "lat": 24.8744,
+      "lon": 118.6757,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Taichung": {
+      "lat": 24.14388889,
+      "lon": 120.67944444,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Taipei": {
+      "lat": 25.0375,
+      "lon": 121.5625,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Taiwan": {
+      "lat": 24,
+      "lon": 121,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Xiamen": {
+      "lat": 24.4796,
+      "lon": 118.0889,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Yonaguni": {
+      "lat": 24.45555556,
+      "lon": 122.98888889,
+      "primary": "",
+      "globe": "earth"
+    },
+    "Yushan": null
+  }
+}
