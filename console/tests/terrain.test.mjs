@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { setImmediate } from "node:timers/promises";
+import test from "node:test";
+import * as THREE from "three";
+import { transformWithEsbuild } from "vite";
+
+const source = await readFile(
+  new URL("../src/scene/TerrainPyramid.ts", import.meta.url),
+  "utf8",
+);
+const { code } = await transformWithEsbuild(source, "TerrainPyramid.ts", {
+  loader: "ts",
+});
+const threeUrl = new URL(
+  "../node_modules/three/build/three.module.js",
+  import.meta.url,
+).href;
+const { TerrainPyramid } = await import(
+  `data:text/javascript;base64,${Buffer.from(code.replace('from "three"', `from ${JSON.stringify(threeUrl)}`)).toString("base64")}`
+);
+const manifest = {
+  version: 1,
+  segments: 8,
+  maxLevel: 1,
+  widthMeters: 64,
+  heightMeters: 64,
+  sampleSpacingMeters: 4,
+  revision: "test",
+  tileRoot: "/test",
+  minElevation: -100,
+  maxElevation: 100,
+};
+const flush = async () => {
+  for (let i = 0; i < 6; i++) await setImmediate();
+};
+
+test("detail geometry preserves heights and retains a valid triangle beside missing coverage", async () => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = (_url, options) =>
+    new Promise((_resolve, reject) =>
+      options.signal.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      ),
+    );
+  const pyramid = new TerrainPyramid(manifest, (m) => m);
+  try {
+    const heights = new Float32Array(81).fill(10);
+    heights[0] = 0;
+    heights[40] = 47.25;
+    const view = pyramid.build(pyramid.tile(0, 0, 0), heights);
+    const geometry = view.children[0].geometry;
+    for (let i = 0; i < 81; i++)
+      assert.equal(geometry.attributes.position.getY(i), heights[i]);
+    for (const index of [4, 44, 76])
+      assert.equal(
+        geometry.attributes.normal.getY(index),
+        1,
+        "skirt walls must not darken a flat terrain edge",
+      );
+    const triangles = [];
+    for (let i = 0; i < geometry.index.count; i += 3)
+      triangles.push(Array.from(geometry.index.array.slice(i, i + 3)));
+    assert.ok(
+      triangles.some((t) => String(t) === "1,9,10"),
+      "keep the known half of the cell",
+    );
+    assert.ok(
+      !triangles.some((t) => String(t) === "0,9,1"),
+      "omit the triangle touching no-data",
+    );
+    view.traverse((object) => object.geometry?.dispose());
+  } finally {
+    pyramid.dispose();
+    globalThis.fetch = oldFetch;
+    await flush();
+  }
+});
+
+test("LOD keeps parent coverage until every replacement tile is ready", async () => {
+  const oldFetch = globalThis.fetch,
+    pending = new Map();
+  const bytes = new Float32Array(81).fill(10).buffer;
+  globalThis.fetch = (url, options) =>
+    url === "/test/0/0-0.f32"
+      ? Promise.resolve(new Response(bytes.slice(0)))
+      : new Promise((resolve, reject) => {
+          pending.set(url, resolve);
+          options.signal.addEventListener("abort", () =>
+            reject(new DOMException("aborted", "AbortError")),
+          );
+        });
+  const pyramid = new TerrainPyramid(manifest, (m) => m);
+  try {
+    await flush();
+    const camera = new THREE.PerspectiveCamera(43, 1, 1, 10000);
+    camera.position.set(0, 30, 50);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const root = pyramid.tile(0, 0, 0);
+    pyramid.update(camera, 800, performance.now());
+    assert.equal(root.view.visible, true);
+    let entry = pending.entries().next().value;
+    pending.delete(entry[0]);
+    entry[1](new Response(bytes.slice(0)));
+    await flush();
+    pyramid.update(camera, 800, performance.now() + 200);
+    assert.equal(
+      root.view.visible,
+      true,
+      "partly loaded children must not remove parent",
+    );
+    while (pending.size) {
+      const entries = [...pending];
+      pending.clear();
+      entries.forEach(([, resolve]) => resolve(new Response(bytes.slice(0))));
+      await flush();
+    }
+    pyramid.update(camera, 800, performance.now() + 400);
+    assert.equal(root.view.visible, false);
+    assert.equal(
+      [...pyramid.tiles.values()].filter((t) => t.view?.visible).length,
+      4,
+    );
+  } finally {
+    pyramid.dispose();
+    globalThis.fetch = oldFetch;
+    await flush();
+  }
+});
