@@ -1,0 +1,187 @@
+export type Domain = "air" | "surface" | "subsurface" | "ground";
+export type Team = "blue" | "red" | "neutral";
+export type Position = [number, number, number];
+export type AssetDefinition = {
+  id: string;
+  name: string;
+  domain: Domain;
+  dimensions: Position;
+  maxSpeed: number;
+  cruiseSpeed: number;
+  sensorRange: number;
+  clearance: number;
+  description: string;
+};
+export type AssetSpec = {
+  id: string;
+  name: string;
+  type: string;
+  team: Team;
+  position: Position;
+  heading?: number;
+  speed?: number;
+  route?: Position[];
+  loop?: boolean;
+};
+export type Asset = AssetSpec & {
+  domain: Domain;
+  speed: number;
+  heading: number;
+  fuel: number;
+  cruiseSpeed: number;
+  maxSpeed: number;
+  status: string;
+  holding: boolean;
+  waypoint: number;
+  route: Position[];
+};
+export type Scenario = {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  terrain: string;
+  startTimeUTC: string;
+  camera?: { position: Position; target: Position };
+  assets: AssetSpec[];
+  labels?: { name: string; position: Position }[];
+  features?: { name: string; kind: string; points: Position[] }[];
+};
+export type ScenarioSummary = Pick<
+  Scenario,
+  "id" | "name" | "subtitle" | "description"
+> & { assetCount: number };
+export type TerrainMetadata = {
+  revision: string;
+  attributionShort?: string;
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  widthMeters: number;
+  heightMeters: number;
+  heightfield: string;
+  minElevation: number;
+  maxElevation: number;
+  sampleSpacingMeters: number;
+  center: { latitude: number; longitude: number };
+  bathymetry: string;
+  bathymetryResolutionMeters?: number;
+  bathymetryCoveragePercent?: number;
+  verticalReference?: string;
+  zeroIsNoData?: boolean;
+  detailManifest?: string;
+  detailRevision?: string;
+  landDetailSpacingMeters?: number;
+  source: string;
+};
+export type TerrainPyramid = {
+  version: number;
+  segments: number;
+  maxLevel: number;
+  widthMeters: number;
+  heightMeters: number;
+  sampleSpacingMeters: number;
+  revision: string;
+  tileRoot: string;
+  minElevation: number;
+  maxElevation: number;
+};
+export type TerrainData = {
+  metadata: TerrainMetadata;
+  elevations: Float32Array;
+  detail?: TerrainPyramid;
+};
+export type World = {
+  type: "world";
+  run_id: string;
+  seq: number;
+  generation: number;
+  tick: number;
+  time: number;
+  running: boolean;
+  rate: number;
+  scenario: Scenario;
+  assets: Asset[];
+  definitions: Record<string, AssetDefinition>;
+  catalog: ScenarioSummary[];
+  terrain: TerrainMetadata;
+  sensor_time: number;
+  sent_at: number;
+  replay: boolean;
+  events: { time: number; text: string }[];
+};
+export type ViewOptions = {
+  labels: boolean;
+  grid: boolean;
+  contours: boolean;
+  routes: boolean;
+  bathymetry: boolean;
+  coverage: boolean;
+  domains: Record<Domain, boolean>;
+};
+export const DOMAINS: Domain[] = ["air", "surface", "subsurface", "ground"];
+export const DOMAIN_NAMES: Record<Domain, string> = {
+  air: "Air",
+  surface: "Surface",
+  subsurface: "Underwater",
+  ground: "Ground",
+};
+export const TEAM_COLORS: Record<Team, string> = {
+  blue: "#2cbb69",
+  red: "#df7c35",
+  neutral: "#6799d5",
+};
+export const formatTime = (seconds: number) => {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 3600)
+    .toString()
+    .padStart(2, "0")}:${Math.floor((s % 3600) / 60)
+    .toString()
+    .padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
+};
+export function sampleTerrain(
+  terrain: TerrainData,
+  east: number,
+  north: number,
+) {
+  const m = terrain.metadata;
+  const x = Math.max(
+    0,
+    Math.min(m.width - 1, (east / m.widthMeters + 0.5) * (m.width - 1)),
+  );
+  const y = Math.max(
+    0,
+    Math.min(m.height - 1, (0.5 - north / m.heightMeters) * (m.height - 1)),
+  );
+  const ix = Math.floor(x),
+    iy = Math.floor(y),
+    nx = Math.min(ix + 1, m.width - 1),
+    ny = Math.min(iy + 1, m.height - 1);
+  const fx = x - ix,
+    fy = y - iy,
+    v = terrain.elevations;
+  if (
+    m.zeroIsNoData &&
+    [
+      v[iy * m.width + ix],
+      v[iy * m.width + nx],
+      v[ny * m.width + ix],
+      v[ny * m.width + nx],
+    ].some((h) => h === 0)
+  )
+    return 0;
+  return (
+    (1 - fy) * ((1 - fx) * v[iy * m.width + ix] + fx * v[iy * m.width + nx]) +
+    fy * ((1 - fx) * v[ny * m.width + ix] + fx * v[ny * m.width + nx])
+  );
+}
+export function geographic(terrain: TerrainMetadata, position: Position) {
+  const latitude = terrain.center.latitude + position[1] / 111320;
+  const longitude =
+    terrain.center.longitude +
+    position[0] /
+      (111320 * Math.cos((terrain.center.latitude * Math.PI) / 180));
+  return { latitude, longitude };
+}
