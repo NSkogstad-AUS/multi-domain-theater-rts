@@ -15,5 +15,8 @@
     5
   ],
   "sensorRange": 3500,
-  "description": "Rotary-wing support platform for coastal exercises."
+  "description": "Rotary-wing support platform for coastal exercises.",
+  "dynamics": {
+    "airframe": "rotary"
+  }
 }

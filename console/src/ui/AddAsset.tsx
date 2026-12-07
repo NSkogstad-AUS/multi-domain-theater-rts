@@ -107,7 +107,7 @@ export function AddAsset({
             onChange={(e) => setTeam(e.target.value as Team)}
           >
             <option value="blue">Friendly</option>
-            <option value="red">Opposing</option>
+            <option value="red">Hostile</option>
             <option value="neutral">Neutral</option>
           </select>
         </label>

@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TerrainData, TerrainPyramid, World } from "./types";
+import type { TerrainData, TerrainPyramid, World, WorldMotion } from "./types";
+import { applyMotion, worldStateKey } from "./types";
 
 export function useWorld() {
   const [world, setWorld] = useState<World | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
-  const [now, setNow] = useState(Date.now());
+  const [stale, setStale] = useState(true);
+  const sensorTime = useRef(-Infinity);
+  const latestState = useRef("");
+  const latestWorld = useRef<World | null>(null);
   const ws = useRef<WebSocket | null>(null);
   useEffect(() => {
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
     const connect = () => {
-      const endpoint =
-        new URLSearchParams(location.search).get("ws") ?? "ws://127.0.0.1:8765";
+      const override = new URLSearchParams(location.search).get("ws");
+      const endpoint = new URL(override ?? "ws://127.0.0.1:8765");
+      if (!override) endpoint.searchParams.set("compact", "1");
       let socket: WebSocket;
       try {
         socket = new WebSocket(endpoint);
@@ -28,11 +33,37 @@ export function useWorld() {
       socket.onmessage = (e) => {
         try {
           const packet = JSON.parse(e.data);
-          if (packet.type === "world") setWorld(packet);
+          if (packet.type === "heartbeat") {
+            sensorTime.current = packet.sensor_time;
+            setStale(Date.now() / 1000 - sensorTime.current > 2);
+          }
+          if (packet.type === "world") {
+            sensorTime.current = packet.sensor_time;
+            setStale(Date.now() / 1000 - sensorTime.current > 2);
+            const state = worldStateKey(packet);
+            if (state !== latestState.current) {
+              latestState.current = state;
+              latestWorld.current = packet;
+              setWorld(packet);
+            }
+          }
+          if (packet.type === "motion" && latestWorld.current) {
+            sensorTime.current = packet.sensor_time;
+            setStale(Date.now() / 1000 - sensorTime.current > 2);
+            const next = applyMotion(
+              latestWorld.current,
+              packet as WorldMotion,
+            );
+            if (next) {
+              latestState.current = worldStateKey(next);
+              latestWorld.current = next;
+              setWorld(next);
+            }
+          }
           if (packet.type === "error") setError(packet.message);
           if (packet.type === "telemetry")
             setError(
-              "The legacy survey gateway is running. Start bridge/theater_server.py for the multi-domain world.",
+              "The legacy survey gateway is running. Start the Rust theater server for the multi-domain world.",
             );
         } catch {
           setError("The gateway sent an unreadable message.");
@@ -45,7 +76,10 @@ export function useWorld() {
       };
     };
     connect();
-    const timer = setInterval(() => setNow(Date.now()), 250);
+    const timer = setInterval(
+      () => setStale(Date.now() / 1000 - sensorTime.current > 2),
+      250,
+    );
     return () => {
       stopped = true;
       clearTimeout(retry);
@@ -64,7 +98,6 @@ export function useWorld() {
     },
     [],
   );
-  const stale = world ? now / 1000 - world.sensor_time > 2 : true;
   return { world, connected, stale, error, setError, command };
 }
 
@@ -113,6 +146,9 @@ export function useTerrain(metadata: World["terrain"] | undefined) {
             detail.widthMeters !== metadata.widthMeters ||
             detail.heightMeters !== metadata.heightMeters ||
             detail.revision !== metadata.detailRevision ||
+            detail.zeroIsNoData !== metadata.zeroIsNoData ||
+            JSON.stringify(detail.contourLevels) !==
+              JSON.stringify(metadata.contourLevels) ||
             !detail.tileRoot.startsWith(`/terrains/${metadata.id}/detail/`)
           )
             throw new Error("Detailed terrain manifest is invalid.");

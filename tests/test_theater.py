@@ -5,8 +5,10 @@ import asyncio
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import shlex
 import signal
 import socket
 import subprocess
@@ -17,6 +19,8 @@ from unittest.mock import AsyncMock, patch
 from websockets.asyncio.client import connect
 
 ROOT=Path(__file__).resolve().parents[1]
+ENGINE=Path(os.environ.get('THEATER_ENGINE',ROOT/'target/release/theater-core'))
+SERVER=shlex.split(os.environ.get('THEATER_SERVER',str(ROOT/'target/release/theater-server')))
 sys.path.insert(0,str(ROOT))
 from bridge.content import Catalog, TerrainPack
 from bridge.theater_server import TheaterGateway
@@ -25,7 +29,7 @@ from bridge.theater_server import TheaterGateway
 def run_core(catalog,scenario=None,commands=(),steps=6,configuration=None):
     config=configuration or catalog.configuration(scenario or catalog.scenarios['northern-passage'])
     payload='\n'.join(json.dumps(c) for c in [config,*commands])+'\n'
-    p=subprocess.run([str(ROOT/'build/theater_sim'),'--steps',str(steps)],
+    p=subprocess.run([str(ENGINE),'--steps',str(steps)],
                      input=payload,text=True,capture_output=True,check=True)
     return [json.loads(line) for line in p.stdout.splitlines()]
 
@@ -55,18 +59,21 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(fast['tick'],normal['tick']*16)
         self.assertEqual(fast['time'],normal['time']*16)
 
-    def test_aircraft_reaches_vertical_waypoint_before_completing(self):
+    def test_aircraft_climbs_in_an_orbit_to_its_final_waypoint(self):
+        # A fixed-wing aircraft cannot climb in place: it orbits the point at
+        # flying speed until it reaches the waypoint altitude, then holds there.
         scenario=copy.deepcopy(self.catalog.scenarios['coastal-watch'])
         scenario['assets']=[{'id':'VERTICAL','name':'Vertical climb','type':'patrol-aircraft',
             'team':'blue','position':[0,-5000,1000],'route':[[0,-5000,2000]],'loop':False}]
-        frame=run_core(self.catalog,scenario,[{'action':'step'}])[-1]
-        unit=frame['assets'][0]
+        unit=run_core(self.catalog,scenario,[{'action':'step'}])[-1]['assets'][0]
         self.assertGreater(unit['position'][2],1000)
-        self.assertLess(unit['position'][2],2000)
+        self.assertLess(unit['position'][2],1100)
         self.assertFalse(unit['holding'])
-        self.assertEqual(unit['position'][:2],[0,-5000])
-        complete=run_core(self.catalog,scenario,[{'action':'play'}],steps=3000)[-1]['assets'][0]
+        self.assertGreater(unit['speed'],90)
+        self.assertNotEqual(unit['position'][:2],[0,-5000])
+        complete=run_core(self.catalog,scenario,[{'action':'rate','value':4},{'action':'play'}],steps=3000)[-1]['assets'][0]
         self.assertTrue(complete['holding'])
+        self.assertEqual(complete['status'],'orbiting')
         self.assertAlmostEqual(complete['position'][2],2000,delta=5)
 
     def test_subsurface_altitude_stays_feasible_and_ground_follows_heightfield(self):
@@ -263,7 +270,7 @@ class TheaterIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.start()
 
     async def start(self,*extra):
-        self.process=await asyncio.create_subprocess_exec(sys.executable,str(ROOT/'bridge/theater_server.py'),
+        self.process=await asyncio.create_subprocess_exec(*SERVER,
             '--port',str(self.port),'--log',str(self.log),*extra,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
         for _ in range(100):
             try:

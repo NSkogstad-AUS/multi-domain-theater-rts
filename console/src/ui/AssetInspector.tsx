@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { Section } from "./Section";
+import { useEffect, useRef, useState } from "react";
 import {
   Crosshair,
+  Copy,
+  Check,
   Navigation,
   Pause,
   Play,
@@ -8,9 +11,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { DomainIcon } from "./DomainIcon";
+import { HarbourControls } from "./HarbourControls";
+import { DomainIcon, UnitIcon } from "./DomainIcon";
 import { DOMAIN_NAMES, geographic, TEAM_COLORS } from "../simulation/types";
-import type { Asset, World, Position } from "../simulation/types";
+import type { Asset, World } from "../simulation/types";
+import { parseRoute } from "./interactions";
 
 type Props = {
   asset: Asset;
@@ -36,41 +41,90 @@ export function AssetInspector({
 }: Props) {
   const d = world.definitions[a.type],
     geo = geographic(world.terrain, a.position);
+  const harbourVessel = world.harbour?.vesselId === a.id;
+  const harbourActive =
+    harbourVessel && !["ready", "complete"].includes(world.harbour!.stage);
+  const berthed = harbourVessel && world.harbour?.stage === "berthed";
   const [speed, setSpeed] = useState(String(a.cruiseSpeed));
   const [editing, setEditing] = useState(false),
     [route, setRoute] = useState("");
+  const [routeError, setRouteError] = useState("");
+  const [copyState, setCopyState] = useState<"idle" | "copying" | "copied">(
+    "idle",
+  );
+  const copyRequest = useRef(0);
   useEffect(() => {
     setSpeed(String(a.cruiseSpeed));
     setEditing(false);
+    setRouteError("");
+    setCopyState("idle");
+    return () => {
+      copyRequest.current++;
+    };
   }, [a.id, world.run_id]);
+  useEffect(() => {
+    if (copyState !== "copied") return;
+    const timer = window.setTimeout(() => setCopyState("idle"), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
+  const copyCoordinates = async () => {
+    const request = ++copyRequest.current;
+    setCopyState("copying");
+    try {
+      await navigator.clipboard.writeText(
+        a.position.map((value) => Number(value.toFixed(2))).join(", "),
+      );
+      if (request === copyRequest.current) setCopyState("copied");
+    } catch {
+      if (request !== copyRequest.current) return;
+      setCopyState("idle");
+      onError(
+        "Coordinates could not be copied. Allow clipboard access, or select the position values in the inspector.",
+      );
+    }
+  };
   const editRoute = () => {
-    setRoute(
-      a.route.map((p) => p.map((v) => Math.round(v)).join(", ")).join("\n"),
-    );
+    if (harbourActive) {
+      onError(
+        "Finish or reset the harbour transit before editing its exercise route.",
+      );
+      return;
+    }
+    setRoute(a.route.map((p) => p.join(", ")).join("\n"));
+    setRouteError("");
     setEditing(true);
   };
   const saveRoute = () => {
+    if (!enabled) return;
     try {
-      const points: Position[] = route.trim()
-        ? route
-            .trim()
-            .split("\n")
-            .map((line) => {
-              const numbers = line.split(",").map((s) => Number(s.trim()));
-              if (
-                numbers.length !== 3 ||
-                numbers.some((n) => !Number.isFinite(n))
-              )
-                throw new Error(
-                  "Enter one east, north, altitude coordinate per line.",
-                );
-              return numbers as Position;
-            })
-        : [];
+      const points = parseRoute(route);
+      if (points.length > 500)
+        throw new Error("Use at most 500 waypoints per asset.");
+      const otherPoints = world.assets.reduce(
+        (total, asset) => total + (asset.id === a.id ? 0 : asset.route.length),
+        0,
+      );
+      if (otherPoints + points.length > 4000)
+        throw new Error(
+          "This scenario supports at most 4,000 waypoints in total.",
+        );
+      for (const [index, point] of points.entries()) {
+        if (
+          Math.abs(point[0]) > world.terrain.widthMeters / 2 ||
+          Math.abs(point[1]) > world.terrain.heightMeters / 2
+        )
+          throw new Error(
+            `Waypoint ${index + 1}: east and north must stay inside the terrain extent.`,
+          );
+        if (point[2] < -2000 || point[2] > 20000)
+          throw new Error(
+            `Waypoint ${index + 1}: altitude must be between −2,000 and 20,000 metres.`,
+          );
+      }
       command("route", { id: a.id, points });
       setEditing(false);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      setRouteError(e instanceof Error ? e.message : String(e));
     }
   };
   return (
@@ -86,11 +140,8 @@ export function AssetInspector({
         </button>
       </div>
       <div className="asset-identity">
-        <span
-          className="identity-symbol"
-          style={{ color: TEAM_COLORS[a.team] }}
-        >
-          <DomainIcon domain={a.domain} size={27} />
+        <span className="identity-symbol">
+          <UnitIcon asset={a} size={27} />
         </span>
         <div>
           <h2>{a.name}</h2>
@@ -106,7 +157,7 @@ export function AssetInspector({
           {a.team === "blue"
             ? "Friendly"
             : a.team === "red"
-              ? "Opposing"
+              ? "Hostile"
               : "Neutral"}
         </span>
         <span className="state-label">{a.status}</span>
@@ -116,13 +167,45 @@ export function AssetInspector({
           <Crosshair size={14} />
           Focus asset <kbd>F</kbd>
         </button>
-        <button onClick={onFollow} className={following ? "active" : ""}>
+        <button
+          onClick={onFollow}
+          className={following ? "active" : ""}
+          aria-pressed={following}
+          title="Release or restore the camera anchor (Shift + F)"
+        >
           <Navigation size={13} />
-          {following ? "Following" : "Follow"}
+          {following ? "Release anchor" : "Anchor camera"}
         </button>
       </div>
-      <section className="inspector-section">
-        <h3>Position & motion</h3>
+      {harbourVessel && (
+        <HarbourControls world={world} enabled={enabled} command={command} />
+      )}
+      <Section
+        title="Position & motion"
+        aside={
+          <>
+            <button
+              className="text-button"
+              onClick={() => void copyCoordinates()}
+              disabled={copyState === "copying"}
+              title="Copy east, north, altitude in metres"
+            >
+              {copyState === "copied" ? (
+                <Check size={12} />
+              ) : (
+                <Copy size={12} />
+              )}
+              <span role="status">
+                {copyState === "copied"
+                  ? "Copied"
+                  : copyState === "copying"
+                    ? "Copying…"
+                    : "Copy position"}
+              </span>
+            </button>
+          </>
+        }
+      >
         <dl className="data-list">
           <div>
             <dt>Latitude</dt>
@@ -152,25 +235,82 @@ export function AssetInspector({
             <dd>{a.heading.toFixed(0).padStart(3, "0")}°</dd>
           </div>
           <div>
-            <dt>Ground speed</dt>
+            <dt>
+              {a.domain === "air"
+                ? "True airspeed"
+                : a.domain === "ground"
+                  ? "Speed"
+                  : "Speed through water"}
+            </dt>
             <dd>
               {(a.speed * 1.94384).toFixed(1)} kn{" "}
               <span>/ {a.speed.toFixed(1)} m/s</span>
             </dd>
           </div>
+          {a.velocity && (
+            <>
+              <div>
+                <dt>Ground speed / track</dt>
+                <dd>
+                  {(Math.hypot(a.velocity[0], a.velocity[1]) * 1.94384).toFixed(
+                    1,
+                  )}{" "}
+                  kn{" "}
+                  <span>
+                    /{" "}
+                    {(
+                      ((Math.atan2(a.velocity[0], a.velocity[1]) * 180) /
+                        Math.PI +
+                        360) %
+                      360
+                    )
+                      .toFixed(0)
+                      .padStart(3, "0")}
+                    °
+                  </span>
+                </dd>
+              </div>
+              {(a.domain === "air" || a.domain === "subsurface") && (
+                <div>
+                  <dt>Vertical speed</dt>
+                  <dd>
+                    {a.velocity[2] >= 0 ? "+" : "−"}
+                    {Math.abs(a.velocity[2]).toFixed(1)} m/s
+                  </dd>
+                </div>
+              )}
+            </>
+          )}
+          {a.pitch !== undefined && a.roll !== undefined && (
+            <div>
+              <dt>Pitch / roll</dt>
+              <dd>
+                {a.pitch.toFixed(1)}° <span>/ {a.roll.toFixed(1)}°</span>
+              </dd>
+            </div>
+          )}
+          {a.throttle !== undefined && (
+            <div>
+              <dt>Power demand</dt>
+              <dd>{(a.throttle * 100).toFixed(0)}%</dd>
+            </div>
+          )}
           <div>
             <dt>Fuel / energy</dt>
             <dd>{a.fuel.toFixed(1)}%</dd>
           </div>
         </dl>
-      </section>
-      <section className="inspector-section">
-        <div className="section-label">
-          <h3>Orders</h3>
-          <span>
-            {world.running ? "Simulation running" : "Simulation paused"}
-          </span>
-        </div>
+      </Section>
+      <Section
+        title="Orders"
+        aside={
+          <>
+            <span>
+              {world.running ? "Simulation running" : "Simulation paused"}
+            </span>
+          </>
+        }
+      >
         <div className="order-buttons">
           <button
             disabled={!enabled || a.holding}
@@ -180,7 +320,7 @@ export function AssetInspector({
             Hold position
           </button>
           <button
-            disabled={!enabled || !a.holding || !a.route.length}
+            disabled={!enabled || !a.holding || !a.route.length || berthed}
             onClick={() => command("resume", { id: a.id })}
           >
             <Play size={12} />
@@ -211,35 +351,62 @@ export function AssetInspector({
             Set
           </button>
         </form>
-      </section>
-      <section className="inspector-section">
-        <div className="section-label">
-          <h3>Route</h3>
-          <button
-            className="text-button"
-            disabled={!enabled}
-            onClick={editRoute}
-          >
-            <Route size={12} />
-            Edit route
-          </button>
-        </div>
+      </Section>
+      <Section
+        title="Route"
+        aside={
+          <>
+            <button
+              className="text-button"
+              disabled={!enabled}
+              onClick={editRoute}
+            >
+              <Route size={12} />
+              Edit route
+            </button>
+          </>
+        }
+      >
         {editing ? (
-          <div className="route-editor">
+          <div
+            className="route-editor"
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setEditing(false);
+              } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                saveRoute();
+              }
+            }}
+          >
             <label>
               East, north, altitude (metres)
               <textarea
                 aria-label="Route coordinates"
+                aria-invalid={!!routeError}
+                aria-describedby={routeError ? "route-error" : "route-help"}
+                autoFocus
                 rows={7}
                 value={route}
-                onChange={(e) => setRoute(e.target.value)}
+                onChange={(e) => {
+                  setRoute(e.target.value);
+                  setRouteError("");
+                }}
                 spellCheck={false}
               />
             </label>
-            <p>
+            <p id="route-help">
               One waypoint per line. Empty route holds position. Ground height
-              follows terrain.
+              follows terrain. Ctrl/Cmd + Enter applies · Esc cancels.
             </p>
+            {routeError && (
+              <p id="route-error" className="field-error" role="alert">
+                {routeError}
+              </p>
+            )}
             <div>
               <button onClick={() => setEditing(false)}>Cancel</button>
               <button
@@ -276,9 +443,8 @@ export function AssetInspector({
             No route assigned. Add waypoints to move this asset.
           </p>
         )}
-      </section>
-      <section className="inspector-section">
-        <h3>Platform profile</h3>
+      </Section>
+      <Section title="Platform profile">
         <p className="profile-description">{d.description}</p>
         <dl className="data-list">
           <div>
@@ -298,12 +464,18 @@ export function AssetInspector({
           Fictional platform parameters. Coverage is an illustrative radius,
           without detection modelling.
         </p>
-      </section>
+      </Section>
       <div className="inspector-remove">
         <button
           className="danger-button"
-          disabled={!enabled}
+          disabled={!enabled || harbourVessel}
           onClick={() => {
+            if (harbourActive) {
+              onError(
+                "Finish or reset the harbour transit before removing its vessel.",
+              );
+              return;
+            }
             command("remove", { id: a.id });
             onClose();
           }}

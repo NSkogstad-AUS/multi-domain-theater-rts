@@ -16,12 +16,15 @@ export class CameraZoom {
     private canvas: HTMLCanvasElement,
     private onManualInput: () => void,
     private surfacePoint: (ray: THREE.Ray) => THREE.Vector3 | null,
+    // Labels and markers float above the canvas; scrolling over them still zooms.
+    private overlay?: HTMLElement,
   ) {
     this.view = canvas.ownerDocument.defaultView!;
-    canvas.addEventListener("wheel", this.wheel, {
-      capture: true,
-      passive: false,
-    });
+    for (const target of [canvas, overlay])
+      target?.addEventListener("wheel", this.wheel, {
+        capture: true,
+        passive: false,
+      });
     this.view.addEventListener("blur", this.cancel);
     canvas.ownerDocument.addEventListener("visibilitychange", this.cancel);
   }
@@ -133,7 +136,8 @@ export class CameraZoom {
   dispose() {
     this.disposed = true;
     this.cancel();
-    this.canvas.removeEventListener("wheel", this.wheel, { capture: true });
+    for (const target of [this.canvas, this.overlay])
+      target?.removeEventListener("wheel", this.wheel, { capture: true });
     this.view.removeEventListener("blur", this.cancel);
     this.canvas.ownerDocument.removeEventListener(
       "visibilitychange",

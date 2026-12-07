@@ -1,0 +1,77 @@
+{
+  "provider": "OpenStreetMap contributors",
+  "license": "ODbL-1.0",
+  "licenseUrl": "https://www.openstreetmap.org/copyright",
+  "exports": [
+    {
+      "name": "Taiwan (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/taiwan/taiwan-261205.osm.pbf",
+      "md5": "1f5d1a4a8158916129cc6e919e6c59d4",
+      "sha256": "662cdfc08b07cb16aa504c58cdcefc481364c7b2edca4c7a34a8571ca40c09a8",
+      "acquiredUTC": "2026-12-06T07:51:53.184535+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Fujian (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/fujian/fujian-261205.osm.pbf",
+      "md5": "f6ccb16de081dfd1a44560d740a89918",
+      "sha256": "dbd3e64aaf0b6f2661a2af5fdb9620fb9779ed98d0aa0e687ceb134211903adc",
+      "acquiredUTC": "2026-12-06T08:45:37.033832+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Zhejiang (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/zhejiang/zhejiang-261205.osm.pbf",
+      "md5": "66d4725772ac832380491b0126e2fff0",
+      "sha256": "8a128bbe41b76f0a47314743a9ba4c4262ad2e83638d94457819402852149f93",
+      "acquiredUTC": "2026-12-06T08:46:48.034257+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Guangdong (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/guangdong/guangdong-261205.osm.pbf",
+      "md5": "5688584fb87c129086abd71a8cce2d2b",
+      "sha256": "d543630e0d7355e9f2fca10bc261fc0dfc751775ad8f95b7d47501ee4b631c16",
+      "acquiredUTC": "2026-12-06T08:51:02.487756+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    },
+    {
+      "name": "Yonaguni Airport",
+      "query": "[out:json][timeout:90];(nwr[\"building\"](around:2600,24.467298,122.979827);nwr[\"building:part\"](around:2600,24.467298,122.979827);way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service)$\"](around:5500,24.467298,122.979827);nwr[\"aeroway\"~\"^(runway|taxiway|apron|hangar|terminal)$\"](around:5500,24.467298,122.979827);nwr[\"landuse\"~\"^(residential|commercial|industrial|retail)$\"](around:5500,24.467298,122.979827););out tags geom;",
+      "endpoint": "https://overpass-api.de/api/interpreter",
+      "sourceUrl": "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A90%5D%3B%28nwr%5B%22building%22%5D%28around%3A2600%2C24.467298%2C122.979827%29%3Bnwr%5B%22building%3Apart%22%5D%28around%3A2600%2C24.467298%2C122.979827%29%3Bway%5B%22highway%22~%22%5E%28motorway%7Ctrunk%7Cprimary%7Csecondary%7Ctertiary%7Cresidential%7Cunclassified%7Cservice%29%24%22%5D%28around%3A5500%2C24.467298%2C122.979827%29%3Bnwr%5B%22aeroway%22~%22%5E%28runway%7Ctaxiway%7Capron%7Changar%7Cterminal%29%24%22%5D%28around%3A5500%2C24.467298%2C122.979827%29%3Bnwr%5B%22landuse%22~%22%5E%28residential%7Ccommercial%7Cindustrial%7Cretail%29%24%22%5D%28around%3A5500%2C24.467298%2C122.979827%29%3B%29%3Bout+tags+geom%3B",
+      "sha256": "0edbabc85ebbdcf7ff9a825df97af5f9151e9a4b2ed10feeb4fbdff8a8ded9d6",
+      "acquiredUTC": "2026-12-06T07:20:52.286726+00:00",
+      "osmTimestamp": "2026-12-06T07:19:03Z"
+    },
+    {
+      "name": "New Ishigaki Airport",
+      "query": "[out:json][timeout:90];(nwr[\"building\"](around:2600,24.396389,124.245);nwr[\"building:part\"](around:2600,24.396389,124.245);way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service)$\"](around:5500,24.396389,124.245);nwr[\"aeroway\"~\"^(runway|taxiway|apron|hangar|terminal)$\"](around:5500,24.396389,124.245);nwr[\"landuse\"~\"^(residential|commercial|industrial|retail)$\"](around:5500,24.396389,124.245););out tags geom;",
+      "endpoint": "https://overpass-api.de/api/interpreter",
+      "sourceUrl": "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A90%5D%3B%28nwr%5B%22building%22%5D%28around%3A2600%2C24.396389%2C124.245%29%3Bnwr%5B%22building%3Apart%22%5D%28around%3A2600%2C24.396389%2C124.245%29%3Bway%5B%22highway%22~%22%5E%28motorway%7Ctrunk%7Cprimary%7Csecondary%7Ctertiary%7Cresidential%7Cunclassified%7Cservice%29%24%22%5D%28around%3A5500%2C24.396389%2C124.245%29%3Bnwr%5B%22aeroway%22~%22%5E%28runway%7Ctaxiway%7Capron%7Changar%7Cterminal%29%24%22%5D%28around%3A5500%2C24.396389%2C124.245%29%3Bnwr%5B%22landuse%22~%22%5E%28residential%7Ccommercial%7Cindustrial%7Cretail%29%24%22%5D%28around%3A5500%2C24.396389%2C124.245%29%3B%29%3Bout+tags+geom%3B",
+      "sha256": "9dd00d293e4c68c312f145b3c5d38fd843257d0d5e8260c612108c1c11d3a46a",
+      "acquiredUTC": "2026-12-06T07:18:44.842244+00:00",
+      "osmTimestamp": "2026-12-06T07:17:05Z"
+    },
+    {
+      "name": "Basco Airport",
+      "query": "[out:json][timeout:45];(way[\"building\"](around:1000,20.4513,121.980003);way[\"aeroway\"~\"^(runway|taxiway|apron|hangar|terminal)$\"](around:5500,20.4513,121.980003);way[\"landuse\"~\"^(industrial|commercial)$\"](around:2500,20.4513,121.980003););out tags geom;",
+      "cacheQuery": "[out:json][timeout:90];(nwr[\"building\"](around:2600,20.4513,121.980003);nwr[\"building:part\"](around:2600,20.4513,121.980003);way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|service)$\"](around:5500,20.4513,121.980003);nwr[\"aeroway\"~\"^(runway|taxiway|apron|hangar|terminal)$\"](around:5500,20.4513,121.980003);nwr[\"landuse\"~\"^(residential|commercial|industrial|retail)$\"](around:5500,20.4513,121.980003););out tags geom;",
+      "scope": "Aeroways within 5.5 km, building footprints within 1 km and industrial/commercial areas within 2.5 km",
+      "endpoint": "https://overpass-api.de/api/interpreter",
+      "sourceUrl": "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A45%5D%3B%28way%5B%22building%22%5D%28around%3A1000%2C20.4513%2C121.980003%29%3Bway%5B%22aeroway%22~%22%5E%28runway%7Ctaxiway%7Capron%7Changar%7Cterminal%29%24%22%5D%28around%3A5500%2C20.4513%2C121.980003%29%3Bway%5B%22landuse%22~%22%5E%28industrial%7Ccommercial%29%24%22%5D%28around%3A2500%2C20.4513%2C121.980003%29%3B%29%3Bout+tags+geom%3B",
+      "sha256": "292d4e89dccf55d1dcc15008fde4d1b232a6470f949f135b578178346ac48a7d",
+      "acquiredUTC": "2026-12-06T07:23:21.538140+00:00",
+      "osmTimestamp": "2026-12-06T07:22:11Z"
+    },
+    {
+      "name": "Jiangxi (Geofabrik OpenStreetMap extract)",
+      "sourceUrl": "https://download.geofabrik.de/asia/china/jiangxi/jiangxi-261205.osm.pbf",
+      "md5": "8c6208300dbf36d64e40888d2f954f1e",
+      "sha256": "fb8e2bf5fc2833937e5e186ea7448c770976351118b3e94a7df15217f8967f99",
+      "acquiredUTC": "2026-12-06T11:40:03.263233+00:00",
+      "scope": "All mapped buildings, building parts, streets, urban land use and aeroways in the extract within the 500 km display circle"
+    }
+  ],
+  "missing": []
+}

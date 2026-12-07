@@ -301,7 +301,7 @@ test("WASD release has a noticeable, smoothly decreasing glide across frame rate
   assert.ok(coast(60).distanceTo(coast(120)) < 1e-7);
 });
 
-function zoomSetup(position) {
+function zoomSetup(position, overlay) {
   const s = setup(position);
   const controls = {
     target: s.target,
@@ -321,6 +321,7 @@ function zoomSetup(position) {
       anchor = ray.intersectPlane(plane, new THREE.Vector3());
       return anchor;
     },
+    overlay,
   );
   return {
     ...s,
@@ -377,6 +378,21 @@ test("wheel zoom keeps the surface beneath the cursor fixed on screen", () => {
     const after = s.anchor().clone().project(s.camera);
     near(before.x, after.x);
     near(before.y, after.y);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("scrolling over a place label or marker zooms instead of stalling", () => {
+  const overlay = new EventTarget();
+  const s = zoomSetup(new THREE.Vector3(0, 1000, 1000), overlay);
+  try {
+    const range = s.camera.position.distanceTo(s.target);
+    const wheel = event("wheel", { clientX: 600, clientY: 360, deltaY: -100, deltaMode: 0 });
+    overlay.dispatchEvent(wheel);
+    assert.equal(wheel.defaultPrevented, true);
+    for (let i = 0; i < 90; i++) s.zoom.update(1 / 60);
+    assert.ok(s.camera.position.distanceTo(s.target) < range * 0.95);
   } finally {
     s.dispose();
   }

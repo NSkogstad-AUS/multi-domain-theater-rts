@@ -1,0 +1,65 @@
+{
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "rustc": "rustc 1.89.0 (29483883e 2025-08-04)",
+  "cpp": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+  "repeats": 5,
+  "scope": "Finite process run: content/terrain loading, fixed stepping, JSON serialization and output. Excludes live gateway and browser.",
+  "measurements": [
+    {
+      "assets": 16,
+      "fixed_steps": 16000,
+      "frames": 200,
+      "results": {
+        "cpp": {
+          "median_seconds": 0.062352417036890984,
+          "samples": [
+            0.06355199997778982,
+            0.06254879100015387,
+            0.062352417036890984,
+            0.06142291700234637,
+            0.06101433403091505
+          ]
+        },
+        "rust": {
+          "median_seconds": 0.030178499990142882,
+          "samples": [
+            0.029894583043642342,
+            0.030301082995720208,
+            0.030178499990142882,
+            0.02975483302725479,
+            0.030312957998830825
+          ]
+        }
+      },
+      "rust_speedup": 2.066120485022681
+    },
+    {
+      "assets": 250,
+      "fixed_steps": 16000,
+      "frames": 200,
+      "results": {
+        "cpp": {
+          "median_seconds": 0.6454562079743482,
+          "samples": [
+            0.6557567910058424,
+            0.6420357079477981,
+            0.6454562079743482,
+            0.6485341670340858,
+            0.6451956669916399
+          ]
+        },
+        "rust": {
+          "median_seconds": 0.27823279198491946,
+          "samples": [
+            0.28143395797815174,
+            0.27921166695887223,
+            0.27823279198491946,
+            0.2778107090271078,
+            0.27642099995864555
+          ]
+        }
+      },
+      "rust_speedup": 2.319842328323876
+    }
+  ]
+}

@@ -1,0 +1,938 @@
+{
+  "schemaVersion": 1,
+  "id": "taiwan-strait",
+  "name": "Taiwan Strait",
+  "subtitle": "Taiwan · Fujian coast · regional island approaches",
+  "description": "A fictional multi-domain observation exercise across a 1,000 km regional terrain. Taiwan, coastal Fujian, Penghu, Kinmen, Matsu, Lanyu, Green Island, the western Sakishima Islands and Batanes appear at geographic coordinates. Published airfields, a naval-base reference, civil airports and ports are reference annotations, not live deployments. NOAA ETOPO 2022 supplies land and seabed relief at 15 arc seconds; local detail spacing is about 488 m, without vertical exaggeration. Distances use a regional planar approximation. Small islets and installation boundaries are not resolved by this terrain. All moving units, teams and routes are invented.",
+  "terrain": "taiwan-strait",
+  "startTimeUTC": "2026-06-01T06:00:00Z",
+  "environment": {
+    "wind": { "speed": 6, "from": 225 },
+    "current": { "speed": 0.4, "toward": 30 },
+    "seaState": 3
+  },
+  "view": {
+    "bathymetry": true,
+    "contours": true
+  },
+  "camera": {
+    "position": [
+      350000,
+      650000,
+      800000
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ]
+  },
+  "labels": [
+    {
+      "name": "Hsinchu Air Base",
+      "kind": "airbase",
+      "position": [
+        59991.904365801005,
+        113323.84833242006,
+        5.768223256044203
+      ],
+      "geographic": {
+        "latitude": 24.8180007935,
+        "longitude": 120.939002991
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCPO/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Ching Chuan Kang Air Base",
+      "kind": "airbase",
+      "position": [
+        27602.450777607977,
+        51730.40400000006,
+        200.60625434191994
+      ],
+      "geographic": {
+        "latitude": 24.2647,
+        "longitude": 120.621002
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCMQ/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Chiayi Air Base",
+      "kind": "airbase",
+      "position": [
+        4129.540609765268,
+        -37561.92836000013,
+        24.882568459988388
+      ],
+      "geographic": {
+        "latitude": 23.462577,
+        "longitude": 120.390544
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCKU/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Tainan Air Base",
+      "kind": "airbase",
+      "position": [
+        -14666.774819095259,
+        -94577.58331999998,
+        15.436377607991082
+      ],
+      "geographic": {
+        "latitude": 22.950399,
+        "longitude": 120.206001
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCNN/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Gangshan Air Force Base",
+      "kind": "airbase",
+      "position": [
+        -8861.237989577585,
+        -113268.21131999993,
+        8.768424208100523
+      ],
+      "geographic": {
+        "latitude": 22.782499,
+        "longitude": 120.263
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCAY/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Pingtung Air Base",
+      "kind": "airbase",
+      "position": [
+        11378.236991861104,
+        -125504.5057200002,
+        23.095380951067824
+      ],
+      "geographic": {
+        "latitude": 22.672579,
+        "longitude": 120.461712
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCDC/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Chihhang Air Base",
+      "kind": "airbase",
+      "position": [
+        84741.85225392619,
+        -112088.10800000018,
+        7.005790233507738
+      ],
+      "geographic": {
+        "latitude": 22.7931,
+        "longitude": 121.181999
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCQS/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Hualien Air Base",
+      "kind": "airbase",
+      "position": [
+        129149.0806855628,
+        24842.50515999995,
+        15.460111642780582
+      ],
+      "geographic": {
+        "latitude": 24.023163,
+        "longitude": 121.617991
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCYU/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Magong Air Base",
+      "kind": "airbase",
+      "position": [
+        -73538.29368910003,
+        -25748.20467999999,
+        22.019003379976795
+      ],
+      "geographic": {
+        "latitude": 23.568701,
+        "longitude": 119.627998
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCQC/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Fuzhou Air Base",
+      "kind": "airbase",
+      "position": [
+        -105638.99405948627,
+        245333.3612399999,
+        13.299410069815131
+      ],
+      "geographic": {
+        "latitude": 26.003857,
+        "longitude": 119.312832
+      },
+      "sourceUrl": "https://ourairports.com/airports/CN-0149/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Huian Air Base",
+      "kind": "airbase",
+      "position": [
+        -157159.75953054972,
+        136489.45199999987,
+        20.971518415238457
+      ],
+      "geographic": {
+        "latitude": 25.0261,
+        "longitude": 118.806999
+      },
+      "sourceUrl": "https://ourairports.com/airports/CN-0152/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Longtian Air Base",
+      "kind": "airbase",
+      "position": [
+        -90649.54795359784,
+        197348.09600000002,
+        12.118052005340358
+      ],
+      "geographic": {
+        "latitude": 25.5728,
+        "longitude": 119.459999
+      },
+      "sourceUrl": "https://ourairports.com/airports/CN-0158/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Zhangzhou Longxi Airfield",
+      "kind": "airbase",
+      "position": [
+        -274354.7246082398,
+        84774.96675999997,
+        13.766829486150044
+      ],
+      "geographic": {
+        "latitude": 24.561543,
+        "longitude": 117.656374
+      },
+      "sourceUrl": "https://ourairports.com/airports/CN-0183/",
+      "sourceName": "OurAirports · public aerodrome reference",
+      "description": "Published airfield reference point. Some facilities share civilian operations. The marker does not describe boundaries, readiness or deployments."
+    },
+    {
+      "name": "Zuoying Naval Base",
+      "kind": "naval-base",
+      "position": [
+        -7129.73171575228,
+        -121957.73919999988,
+        5.62334841578178
+      ],
+      "geographic": {
+        "latitude": 22.70444,
+        "longitude": 120.28
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Zuoying_Naval_Base",
+      "sourceName": "Published naval-base reference",
+      "description": "Reference point for the naval-base area; not a surveyed boundary or a representation of forces present."
+    },
+    {
+      "name": "Taiwan Taoyuan International Airport",
+      "kind": "airport",
+      "position": [
+        89936.67663533345,
+        142233.56399999993,
+        23.941581521882455
+      ],
+      "geographic": {
+        "latitude": 25.0777,
+        "longitude": 121.233002
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCTP/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Xiamen Gaoqi International Airport",
+      "kind": "airport",
+      "position": [
+        -226373.6672274267,
+        82809.72347999993,
+        11.368054964742427
+      ],
+      "geographic": {
+        "latitude": 24.543889,
+        "longitude": 118.127454
+      },
+      "sourceUrl": "https://ourairports.com/airports/ZSAM/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Fuzhou Changle International Airport",
+      "kind": "airport",
+      "position": [
+        -69003.17319802074,
+        237028.55527999994,
+        7.669700093799351
+      ],
+      "geographic": {
+        "latitude": 25.929254,
+        "longitude": 119.672524
+      },
+      "sourceUrl": "https://ourairports.com/airports/ZSFZ/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Kinmen Airport",
+      "kind": "airport",
+      "position": [
+        -202789.83880474814,
+        69897.82800000004,
+        9.31758295820905
+      ],
+      "geographic": {
+        "latitude": 24.4279,
+        "longitude": 118.359001
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCBS/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Matsu Nangan Airport",
+      "kind": "airport",
+      "position": [
+        -39888.20076357134,
+        262676.9059199997,
+        97.90205679694492
+      ],
+      "geographic": {
+        "latitude": 26.159656,
+        "longitude": 119.958376
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCFG/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Matsu Beigan Airport",
+      "kind": "airport",
+      "position": [
+        -35375.79356067135,
+        269855.2647999998,
+        45.18806107671113
+      ],
+      "geographic": {
+        "latitude": 26.22414,
+        "longitude": 120.002679
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCMT/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Yonaguni Airport",
+      "kind": "airport",
+      "position": [
+        267856.5852691934,
+        74283.61335999987,
+        0
+      ],
+      "geographic": {
+        "latitude": 24.467298,
+        "longitude": 122.979827
+      },
+      "sourceUrl": "https://ourairports.com/airports/ROYN/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "New Ishigaki Airport",
+      "kind": "airport",
+      "position": [
+        396718.6433265415,
+        66390.02347999983,
+        32.16898871061574
+      ],
+      "geographic": {
+        "latitude": 24.396389,
+        "longitude": 124.245
+      },
+      "sourceUrl": "https://ourairports.com/airports/ROIG/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Basco Airport",
+      "kind": "airport",
+      "position": [
+        166021.20122675016,
+        -372777.2840000001,
+        65.06389527618293
+      ],
+      "geographic": {
+        "latitude": 20.4513,
+        "longitude": 121.980003
+      },
+      "sourceUrl": "https://ourairports.com/airports/RPUO/",
+      "sourceName": "OurAirports · public-domain aerodrome data",
+      "description": "Published airport reference point; not a runway or facility boundary."
+    },
+    {
+      "name": "Keelung Port",
+      "kind": "port",
+      "position": [
+        143239.70527981836,
+        150594.31444444403,
+        0
+      ],
+      "geographic": {
+        "latitude": 25.152805555555553,
+        "longitude": 121.75633333333333
+      },
+      "sourceUrl": "https://kl.twport.com.tw/en/port/Articles?a=1211",
+      "sourceName": "Taiwan International Ports Corporation",
+      "description": "Published commercial-port reference coordinate. No port geometry is inferred from this point."
+    },
+    {
+      "name": "Taichung Port",
+      "kind": "port",
+      "position": [
+        14352.828965879165,
+        55050.83222222243,
+        0
+      ],
+      "geographic": {
+        "latitude": 24.29452777777778,
+        "longitude": 120.49091666666666
+      },
+      "sourceUrl": "https://tc.twport.com.tw/en/about/Articles?a=758",
+      "sourceName": "Taiwan International Ports Corporation",
+      "description": "Published commercial-port reference coordinate. No port geometry is inferred from this point."
+    },
+    {
+      "name": "Kaohsiung Port · first entrance",
+      "kind": "port",
+      "position": [
+        -9478.016368163257,
+        -131697.74444444437,
+        0
+      ],
+      "geographic": {
+        "latitude": 22.616944444444446,
+        "longitude": 120.25694444444444
+      },
+      "sourceUrl": "https://kh.twport.com.tw/en/port/Articles?a=918",
+      "sourceName": "Taiwan International Ports Corporation",
+      "description": "Published commercial-port reference coordinate. No port geometry is inferred from this point."
+    },
+    {
+      "name": "Suao Commercial Port",
+      "kind": "port",
+      "position": [
+        155382.8832655371,
+        88437.55555555553,
+        0
+      ],
+      "geographic": {
+        "latitude": 24.594444444444445,
+        "longitude": 121.87555555555555
+      },
+      "sourceUrl": "https://kl.twport.com.tw/fapi/AttFile?id=13309&l=2&type=AttFile",
+      "sourceName": "Taiwan International Ports Corporation",
+      "description": "Published commercial-port reference coordinate. No port geometry is inferred from this point."
+    },
+    {
+      "name": "Taiwan",
+      "kind": "island",
+      "position": [
+        66204.65164627819,
+        22263.99999999992,
+        914.2188838753739
+      ],
+      "geographic": {
+        "latitude": 24,
+        "longitude": 121
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Taiwan",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Penghu",
+      "kind": "island",
+      "position": [
+        -78681.68214884469,
+        -25881.90000000019,
+        10.2464481133948
+      ],
+      "geographic": {
+        "latitude": 23.5675,
+        "longitude": 119.5775
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Penghu",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Kinmen",
+      "kind": "island",
+      "position": [
+        -205743.6866545854,
+        71244.80000000006,
+        22.668095425299683
+      ],
+      "geographic": {
+        "latitude": 24.44,
+        "longitude": 118.33
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kinmen",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Matsu Islands",
+      "kind": "island",
+      "position": [
+        -43061.31638259373,
+        261725.68876519977,
+        140.9388193357814
+      ],
+      "geographic": {
+        "latitude": 26.15111111,
+        "longitude": 119.92722222
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Matsu_Islands",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Green Island",
+      "kind": "island",
+      "position": [
+        115399.80048497414,
+        -126158.95600000022,
+        106.78358257223728
+      ],
+      "geographic": {
+        "latitude": 22.6667,
+        "longitude": 121.483
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Green_Island,_Taiwan",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Yonaguni",
+      "kind": "island",
+      "position": [
+        268779.56876258843,
+        72976.44493919998,
+        66.37488494016532
+      ],
+      "geographic": {
+        "latitude": 24.45555556,
+        "longitude": 122.98888889
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Yonaguni",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Ishigaki Island",
+      "kind": "island",
+      "position": [
+        394172.3105709149,
+        71244.80000000006,
+        169.2522017269937
+      ],
+      "geographic": {
+        "latitude": 24.44,
+        "longitude": 124.22
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Ishigaki_Island",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Batanes",
+      "kind": "island",
+      "position": [
+        157872.630848817,
+        -358450.40000000026,
+        0
+      ],
+      "geographic": {
+        "latitude": 20.58,
+        "longitude": 121.9
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Batanes",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Taipei",
+      "kind": "city",
+      "position": [
+        123497.1386478646,
+        137758.5000000001,
+        10.791275484242036
+      ],
+      "geographic": {
+        "latitude": 25.0375,
+        "longitude": 121.5625
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Taipei",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Taichung",
+      "kind": "city",
+      "position": [
+        33555.00674923572,
+        38281.71123479986,
+        84.705660095848
+      ],
+      "geographic": {
+        "latitude": 24.14388889,
+        "longitude": 120.67944444
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Taichung",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Kaohsiung",
+      "kind": "city",
+      "position": [
+        -5347.29878681421,
+        -131914.20000000024,
+        3.4410427393848084
+      ],
+      "geographic": {
+        "latitude": 22.615,
+        "longitude": 120.2975
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Kaohsiung",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Fuzhou",
+      "kind": "city",
+      "position": [
+        -107312.64765310363,
+        253175.07600000003,
+        6.4718955715192195
+      ],
+      "geographic": {
+        "latitude": 26.0743,
+        "longitude": 119.2964
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Fuzhou",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Xiamen",
+      "kind": "city",
+      "position": [
+        -230300.51974984346,
+        75653.07200000007,
+        20.036289336954702
+      ],
+      "geographic": {
+        "latitude": 24.4796,
+        "longitude": 118.0889
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Xiamen",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Quanzhou",
+      "kind": "city",
+      "position": [
+        -170532.99730978743,
+        119602.20800000007,
+        10.603247354012762
+      ],
+      "geographic": {
+        "latitude": 24.8744,
+        "longitude": 118.6757
+      },
+      "sourceUrl": "https://en.wikipedia.org/wiki/Quanzhou",
+      "sourceName": "Published geographic reference",
+      "description": "Geographic label point; island and city shapes come from the NOAA relief model."
+    },
+    {
+      "name": "Lanyu / Orchid Island",
+      "kind": "island",
+      "position": [
+        120696.54561463819,
+        -197370.31243896493,
+        25.549278071921457
+      ],
+      "geographic": {
+        "latitude": 22.027000427246094,
+        "longitude": 121.53500366210938
+      },
+      "sourceUrl": "https://ourairports.com/airports/RCLY/",
+      "sourceName": "OurAirports · Lanyu airport reference",
+      "description": "Island label uses the published Lanyu airport coordinate."
+    }
+  ],
+  "features": [],
+  "assets": [
+    {
+      "id": "A-201",
+      "name": "EAST PATROL",
+      "type": "patrol-aircraft",
+      "team": "blue",
+      "position": [
+        208799.28596133826,
+        100187.99999999984,
+        6000
+      ],
+      "route": [
+        [
+          208799.28596133826,
+          -189243.9999999999,
+          6000
+        ],
+        [
+          269911.2720963632,
+          -189243.9999999999,
+          6000
+        ],
+        [
+          269911.2720963632,
+          100187.99999999984,
+          6000
+        ],
+        [
+          208799.28596133826,
+          100187.99999999984,
+          6000
+        ]
+      ],
+      "loop": true
+    },
+    {
+      "id": "A-202",
+      "name": "COAST PATROL",
+      "type": "patrol-aircraft",
+      "team": "red",
+      "position": [
+        -168057.96187131922,
+        166980.0,
+        6500
+      ],
+      "route": [
+        [
+          -137501.96880380678,
+          244903.9999999999,
+          6500
+        ],
+        [
+          -86575.31369128554,
+          211507.99999999985,
+          6500
+        ],
+        [
+          -168057.96187131922,
+          166980.0,
+          6500
+        ]
+      ],
+      "loop": true
+    },
+    {
+      "id": "A-203",
+      "name": "STRAIT OBSERVER",
+      "type": "recon-uav",
+      "team": "neutral",
+      "position": [
+        -86575.31369128554,
+        -33396.00000000008,
+        4500
+      ],
+      "route": [
+        [
+          -66204.65164627675,
+          22263.99999999992,
+          4500
+        ],
+        [
+          -106945.97573629432,
+          55660.0,
+          4500
+        ],
+        [
+          -86575.31369128554,
+          -33396.00000000008,
+          4500
+        ]
+      ],
+      "loop": true
+    },
+    {
+      "id": "S-201",
+      "name": "EAST WATCH",
+      "type": "patrol-frigate",
+      "team": "blue",
+      "position": [
+        188428.6239163295,
+        0.0,
+        0
+      ],
+      "route": [
+        [
+          188428.6239163295,
+          89056.00000000007,
+          0
+        ],
+        [
+          239355.27902885072,
+          89056.00000000007,
+          0
+        ],
+        [
+          239355.27902885072,
+          0.0,
+          0
+        ],
+        [
+          188428.6239163295,
+          0.0,
+          0
+        ]
+      ],
+      "loop": true
+    },
+    {
+      "id": "S-202",
+      "name": "STRAIT WATCH",
+      "type": "patrol-frigate",
+      "team": "red",
+      "position": [
+        -96760.64471378921,
+        55660.0,
+        0
+      ],
+      "route": [
+        [
+          -86575.31369128554,
+          122451.99999999977,
+          0
+        ],
+        [
+          -56019.320623773085,
+          100187.99999999984,
+          0
+        ],
+        [
+          -96760.64471378921,
+          55660.0,
+          0
+        ]
+      ],
+      "loop": true
+    },
+    {
+      "id": "S-203",
+      "name": "SURVEY SUPPORT",
+      "type": "support-vessel",
+      "team": "neutral",
+      "position": [
+        35648.65857876574,
+        -256036.0000000001,
+        0
+      ],
+      "route": [
+        [
+          117131.30675879943,
+          -278300.0,
+          0
+        ],
+        [
+          86575.31369128698,
+          -311696.00000000006,
+          0
+        ],
+        [
+          35648.65857876574,
+          -256036.0000000001,
+          0
+        ]
+      ],
+      "loop": true
+    },
+    {
+      "id": "U-201",
+      "name": "EAST SURVEY",
+      "type": "survey-uuv",
+      "team": "neutral",
+      "position": [
+        168057.9618713207,
+        -89056.00000000007,
+        -150
+      ],
+      "route": [
+        [
+          168057.9618713207,
+          -77923.99999999993,
+          -150
+        ],
+        [
+          178243.29289382437,
+          -77923.99999999993,
+          -150
+        ],
+        [
+          178243.29289382437,
+          -89056.00000000007,
+          -150
+        ],
+        [
+          168057.9618713207,
+          -89056.00000000007,
+          -150
+        ]
+      ],
+      "loop": true
+    },
+    {
+      "id": "G-201",
+      "name": "FIELD OBSERVER",
+      "type": "field-station",
+      "team": "blue",
+      "position": [
+        76389.98266878187,
+        33396.00000000008,
+        0.0
+      ],
+      "route": [],
+      "loop": false
+    }
+  ]
+}

@@ -34,6 +34,98 @@ export type Asset = AssetSpec & {
   holding: boolean;
   waypoint: number;
   route: Position[];
+  /** Ground-relative [east, north, up] m/s. Absent from older gateways. */
+  velocity?: Position;
+  /** Degrees: nose-up and right-wing-down positive. */
+  pitch?: number;
+  roll?: number;
+  /** Propulsion demand 0–1. */
+  throttle?: number;
+};
+/** Per-tick asset state; merged onto the last full world frame. */
+export type AssetMotion = Pick<
+  Asset,
+  | "position"
+  | "velocity"
+  | "heading"
+  | "speed"
+  | "pitch"
+  | "roll"
+  | "throttle"
+  | "fuel"
+  | "status"
+  | "holding"
+  | "waypoint"
+>;
+export type ReferencePlace = {
+  id?: string;
+  name: string;
+  position: Position;
+  kind?:
+    | "airbase"
+    | "naval-base"
+    | "airport"
+    | "heliport"
+    | "port"
+    | "military-site"
+    | "city"
+    | "town"
+    | "village"
+    | "hamlet"
+    | "suburb"
+    | "island";
+  localName?: string;
+  population?: number;
+  geographic?: { latitude: number; longitude: number };
+  sourceUrl?: string;
+  sourceName?: string;
+  relatedSourceUrl?: string;
+  relatedSourceName?: string;
+  description?: string;
+};
+export type HarbourSpec = {
+  id: string;
+  name: string;
+  vesselId: string;
+  navigationMode: "mapped-water-exercise";
+  speedMetersPerSecond: number;
+  dwellSeconds: number;
+  berth: {
+    id: string;
+    name: string;
+    position: Position;
+    heading: number;
+    publishedDepthMeters: number;
+    sourceUrl: string;
+  };
+  entrance: {
+    name: string;
+    publishedDepthMeters: number;
+    publishedWidthMeters: number;
+    sourceUrl: string;
+  };
+  inboundRoute: Position[];
+  water: number[][][][];
+  structures: {
+    id: string;
+    name: string;
+    kind: string;
+    rings: number[][][];
+    heightMeters: number;
+  }[];
+  bounds: [number, number, number, number];
+  notice: string;
+  sourceUrl: string;
+  attribution: string;
+};
+export type HarbourState = {
+  vesselId: string;
+  berthName: string;
+  stage: "ready" | "arriving" | "berthed" | "departing" | "complete";
+  automatic: boolean;
+  waitRemaining: number;
+  berthReserved: boolean;
+  distanceRemainingMeters: number;
 };
 export type Scenario = {
   schemaVersion: 1;
@@ -43,9 +135,11 @@ export type Scenario = {
   description: string;
   terrain: string;
   startTimeUTC: string;
+  view?: { bathymetry?: boolean; contours?: boolean };
+  harbour?: HarbourSpec;
   camera?: { position: Position; target: Position };
   assets: AssetSpec[];
-  labels?: { name: string; position: Position }[];
+  labels?: ReferencePlace[];
   features?: { name: string; kind: string; points: Position[] }[];
 };
 export type ScenarioSummary = Pick<
@@ -74,6 +168,8 @@ export type TerrainMetadata = {
   detailManifest?: string;
   detailRevision?: string;
   landDetailSpacingMeters?: number;
+  landSourceName?: string;
+  contourLevels?: number[];
   source: string;
 };
 export type TerrainPyramid = {
@@ -84,6 +180,8 @@ export type TerrainPyramid = {
   heightMeters: number;
   sampleSpacingMeters: number;
   revision: string;
+  zeroIsNoData?: boolean;
+  contourLevels?: number[];
   tileRoot: string;
   minElevation: number;
   maxElevation: number;
@@ -96,6 +194,8 @@ export type TerrainData = {
 export type World = {
   type: "world";
   run_id: string;
+  static_id?: string;
+  state_id?: string;
   seq: number;
   generation: number;
   tick: number;
@@ -103,6 +203,7 @@ export type World = {
   running: boolean;
   rate: number;
   scenario: Scenario;
+  harbour?: HarbourState;
   assets: Asset[];
   definitions: Record<string, AssetDefinition>;
   catalog: ScenarioSummary[];
@@ -114,13 +215,68 @@ export type World = {
 };
 export type ViewOptions = {
   labels: boolean;
+  placeLabels: boolean;
   grid: boolean;
   contours: boolean;
   routes: boolean;
   bathymetry: boolean;
   coverage: boolean;
+  structures: boolean;
+  aerodromes: boolean;
+  ports: boolean;
+  militarySites: boolean;
+  threats: boolean;
   domains: Record<Domain, boolean>;
 };
+/** Motion frames carry only per-tick fields while static content is unchanged. */
+export type WorldMotion = Pick<
+  World,
+  | "run_id"
+  | "static_id"
+  | "state_id"
+  | "seq"
+  | "generation"
+  | "tick"
+  | "time"
+  | "running"
+  | "rate"
+  | "harbour"
+  | "events"
+  | "sensor_time"
+  | "sent_at"
+  | "replay"
+> & {
+  type: "motion";
+  /** Asset field names, in the order of each row in `assets`. */
+  fields: (keyof AssetMotion)[];
+  assets: unknown[][];
+};
+/** Apply a motion frame, or return null when it belongs to another full frame. */
+export function applyMotion(world: World, motion: WorldMotion): World | null {
+  if (
+    !motion.static_id ||
+    world.static_id !== motion.static_id ||
+    world.assets.length !== motion.assets.length
+  )
+    return null;
+  const { type: _, fields: names, assets: rows, ...fields } = motion;
+  return {
+    ...world,
+    ...fields,
+    assets: world.assets.map((asset, i) => {
+      const next: Record<string, unknown> = { ...asset };
+      names.forEach((name, j) => (next[name] = rows[i][j]));
+      return next as Asset;
+    }),
+  };
+}
+export function worldStateKey(world: World) {
+  if (world.state_id) return JSON.stringify([world.run_id, world.state_id]);
+  // Older/reference gateways have no state token. Ignore only freshness fields
+  // so paused edits still invalidate the view on those gateways too.
+  const { seq, sent_at, sensor_time, ...state } = world;
+  return JSON.stringify(state);
+}
 export const DOMAINS: Domain[] = ["air", "surface", "subsurface", "ground"];
 export const DOMAIN_NAMES: Record<Domain, string> = {
   air: "Air",
@@ -129,9 +285,9 @@ export const DOMAIN_NAMES: Record<Domain, string> = {
   ground: "Ground",
 };
 export const TEAM_COLORS: Record<Team, string> = {
-  blue: "#2cbb69",
-  red: "#df7c35",
-  neutral: "#6799d5",
+  blue: "#6799d5",
+  red: "#e2523f",
+  neutral: "#2cbb69",
 };
 export const formatTime = (seconds: number) => {
   const s = Math.floor(seconds);

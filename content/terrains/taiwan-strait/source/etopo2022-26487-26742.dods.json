@@ -1,0 +1,7 @@
+{
+  "url": "https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s.dods?z%5B26487:1:26742%5D%5B27702:1:30065%5D",
+  "sha256": "857bbbc61372e7a4af035173cb73abe197ac5aee601d5eb76e7d7c634c4deb38",
+  "uncompressedBytes": 2441929,
+  "acquiredUTC": "2026-12-06T06:05:25.659996+00:00",
+  "sourceArchive": "source/etopo2022-26487-26742.dods.gz"
+}

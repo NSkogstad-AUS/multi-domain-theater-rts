@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import {
+  CONTOUR_STYLES,
+  CONTOUR_RENDER_ORDER,
+  contourBucket,
+} from "./ContourStyle";
 import type { TerrainPyramid as Manifest } from "../simulation/types";
 
 type Tile = {
@@ -13,6 +18,36 @@ type Tile = {
   lastUsed: number;
 };
 
+/**
+ * Lift below-zero samples the OSM coastline puts on land (dike-protected or
+ * reclaimed lowland) to `height`, so they render as land rather than sea.
+ * `mask` covers the finest level; coarser tiles hit every 2^k-th sample.
+ */
+export function applyLowland(
+  heights: Float32Array,
+  mask: Uint8Array,
+  columns: number,
+  tile: { level: number; x: number; y: number },
+  segments: number,
+  maxLevel: number,
+  height: number,
+) {
+  const step = 2 ** (maxLevel - tile.level),
+    side = segments + 1;
+  for (let y = 0; y <= segments; y++)
+    for (let x = 0; x <= segments; x++) {
+      const i = y * side + x;
+      if (
+        heights[i] < height &&
+        mask[
+          (tile.y * segments + y) * step * columns +
+            (tile.x * segments + x) * step
+        ]
+      )
+        heights[i] = height;
+    }
+}
+
 // A local quadtree keeps screen-space detail bounded. Parents remain visible
 // until every replacement child is ready, so a tile load never opens a hole.
 export class TerrainPyramid {
@@ -25,14 +60,22 @@ export class TerrainPyramid {
   private queued = new Set<string>();
   private lastUpdate = -Infinity;
   private contours = true;
-  private bathymetry = false;
+  private seabedContours = true;
   private disposed = false;
   private frustum = new THREE.Frustum();
   private matrix = new THREE.Matrix4();
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private nextRetry = Infinity;
+  private lowland: Promise<{
+    mask: Uint8Array;
+    columns: number;
+    height: number;
+  } | null>;
 
   constructor(
     private manifest: Manifest,
     clip: <T extends THREE.Material>(material: T) => T,
+    private onChange: () => void = () => {},
   ) {
     this.material = clip(
       new THREE.MeshStandardMaterial({
@@ -41,29 +84,45 @@ export class TerrainPyramid {
         metalness: 0,
       }),
     );
-    this.lineMaterials = [
+    this.lineMaterials = CONTOUR_STYLES.map((style) =>
       clip(
         new THREE.LineBasicMaterial({
-          color: "#e0e0e0",
+          ...style,
           transparent: true,
-          opacity: 0.85,
+          depthWrite: false,
         }),
       ),
-      clip(
-        new THREE.LineBasicMaterial({
-          color: "#2a2a2a",
-          transparent: true,
-          opacity: 0.15,
-        }),
-      ),
-      clip(
-        new THREE.LineBasicMaterial({
-          color: "#626262",
-          transparent: true,
-          opacity: 0.2,
-        }),
-      ),
-    ];
+    );
+    // Optional display correction; a pack without it renders unchanged.
+    const lowlandUrl = /\/detail\/[^/]+$/.test(manifest.tileRoot)
+      ? manifest.tileRoot.replace(/\/detail\/[^/]+$/, "/lowland.json")
+      : null;
+    this.lowland = (
+      lowlandUrl
+        ? fetch(lowlandUrl, { signal: this.abort.signal })
+        : Promise.resolve(null)
+    )
+      .then((r) =>
+        r?.ok && !r.headers.get("content-type")?.includes("text/html")
+          ? r.json()
+          : null,
+      )
+      .then((data) => {
+        if (
+          data?.version !== 1 ||
+          data.sourceRevision !== manifest.revision ||
+          data.columns !== manifest.segments * 2 ** manifest.maxLevel + 1
+        )
+          return null;
+        const mask = new Uint8Array(data.columns * data.columns);
+        for (const i of data.indices) mask[i] = 1;
+        return {
+          mask,
+          columns: data.columns,
+          height: data.displayHeightMeters,
+        };
+      })
+      .catch(() => null);
     this.request(this.tile(0, 0, 0));
   }
 
@@ -96,15 +155,29 @@ export class TerrainPyramid {
   }
 
   private request(tile: Tile) {
-    if (
-      tile.view ||
-      tile.loading ||
-      tile.retryAt > performance.now() ||
-      this.disposed
-    )
+    if (tile.retryAt > performance.now()) {
+      this.scheduleRetry(tile.retryAt);
       return;
+    }
+    if (tile.view || tile.loading || this.disposed) return;
     this.queued.add(tile.key);
     this.pump();
+  }
+  private scheduleRetry(at: number) {
+    if (this.disposed || at >= this.nextRetry) return;
+    clearTimeout(this.retryTimer);
+    this.nextRetry = at;
+    this.retryTimer = setTimeout(
+      () => {
+        this.retryTimer = undefined;
+        this.nextRetry = Infinity;
+        if (!this.disposed) {
+          this.lastUpdate = -Infinity;
+          this.onChange();
+        }
+      },
+      Math.max(0, at - performance.now()),
+    );
   }
   private pump() {
     while (this.pending < 3 && this.queued.size && !this.disposed) {
@@ -128,14 +201,29 @@ export class TerrainPyramid {
           const values = new Float32Array(bytes);
           if (values.some((v) => !Number.isFinite(v)))
             throw new Error(`Non-finite terrain tile ${key}`);
+          const lowland = await this.lowland;
+          if (this.disposed) return;
+          if (lowland)
+            applyLowland(
+              values,
+              lowland.mask,
+              lowland.columns,
+              tile,
+              this.manifest.segments,
+              this.manifest.maxLevel,
+              lowland.height,
+            );
           tile.view = this.build(tile, values);
           tile.view.visible = false;
           this.group.add(tile.view);
           this.lastUpdate = -Infinity;
+          this.onChange();
         })
         .catch((error) => {
+          if (this.disposed) return;
           if (error.name !== "AbortError") {
             tile.retryAt = performance.now() + 5000;
+            this.scheduleRetry(tile.retryAt);
             console.warn(
               "Detailed terrain tile unavailable; retaining parent.",
               error,
@@ -192,12 +280,19 @@ export class TerrainPyramid {
         }
         colors.push(color.r, color.g, color.b);
       }
-    const lines: number[][] = [[], [], []];
-    const levels = [0, 100, 200, 400, 600, 800, -100, -200, -300];
+    const lines: number[][] = CONTOUR_STYLES.map(() => []);
+    const levels = this.manifest.contourLevels ?? [
+      0, 100, 200, 400, 600, 800, -100, -200, -300,
+    ];
+    const missing = (index: number) =>
+      this.manifest.zeroIsNoData !== false && heights[index] === 0;
     const triangle = (a: number, b: number, c: number) => {
-      if (heights[a] === 0 || heights[b] === 0 || heights[c] === 0) return;
+      if (missing(a) || missing(b) || missing(c)) return;
       indices.push(a, b, c);
+      const low = Math.min(heights[a], heights[b], heights[c]);
+      const high = Math.max(heights[a], heights[b], heights[c]);
       for (const level of levels) {
+        if (level < low || level > high) continue;
         const ids = [a, b, c],
           crosses: number[] = [];
         for (let edge = 0; edge < 3; edge++) {
@@ -215,7 +310,13 @@ export class TerrainPyramid {
           );
         }
         if (crosses.length === 6)
-          lines[level === 0 ? 0 : level > 0 ? 1 : 2].push(...crosses);
+          lines[
+            contourBucket(
+              level,
+              this.manifest.minElevation,
+              this.manifest.maxElevation,
+            )
+          ].push(...crosses);
       }
     };
     for (let y = 0; y < n; y++)
@@ -240,7 +341,7 @@ export class TerrainPyramid {
       for (let i = 0; i < n; i++) {
         const a = edge[i],
           b = edge[i + 1];
-        if (heights[a] === 0 || heights[b] === 0) continue;
+        if (missing(a) || missing(b)) continue;
         const c = positions.length / 3;
         // Separate wall vertices keep vertical faces out of the top-surface
         // normal average; sharing them creates an artificial dark tile grid.
@@ -274,27 +375,39 @@ export class TerrainPyramid {
       g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
       const line = new THREE.LineSegments(g, this.lineMaterials[index]);
       line.userData.contour = index;
+      line.renderOrder = CONTOUR_RENDER_ORDER;
       line.visible =
-        index === 0 || (this.contours && (index === 1 || this.bathymetry));
+        index === 0 ||
+        (this.contours && (this.seabedContours || ![2, 4].includes(index)));
       group.add(line);
     });
     return group;
   }
 
-  setOptions(contours: boolean, bathymetry: boolean) {
+  setOptions(contours: boolean, _bathymetry: boolean) {
     this.contours = contours;
-    this.bathymetry = bathymetry;
     for (const tile of this.tiles.values())
       for (const child of tile.view?.children ?? []) {
         const index = child.userData.contour;
         if (index !== undefined)
           child.visible =
-            index === 0 || (contours && (index === 1 || bathymetry));
+            index === 0 ||
+            (contours && (this.seabedContours || ![2, 4].includes(index)));
       }
   }
 
-  update(camera: THREE.PerspectiveCamera, viewportHeight: number, now: number) {
-    if (now - this.lastUpdate < 180 || this.disposed) return;
+  setSeabedContours(visible: boolean) {
+    this.seabedContours = visible;
+    this.setOptions(this.contours, false);
+  }
+
+  update(
+    camera: THREE.PerspectiveCamera,
+    viewportHeight: number,
+    now: number,
+    settled = false,
+  ) {
+    if ((!settled && now - this.lastUpdate < 180) || this.disposed) return;
     this.lastUpdate = now;
     const root = this.tile(0, 0, 0);
     if (!root.view) {
@@ -390,6 +503,7 @@ export class TerrainPyramid {
   dispose() {
     this.disposed = true;
     this.abort.abort();
+    clearTimeout(this.retryTimer);
     this.queued.clear();
     for (const tile of this.tiles.values()) this.disposeView(tile);
     this.tiles.clear();

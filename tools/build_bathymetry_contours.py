@@ -1,0 +1,48 @@
+"""Stitch cartographic depth contours from the unchanged finest terrain tiles.
+
+uv run --group terrain python tools/build_bathymetry_contours.py
+No smoothing of heights, inferred depths, or changes to the simulation grid.
+"""
+from pathlib import Path
+import json
+import math
+
+import contourpy
+import numpy as np
+from shapely.geometry import LineString
+
+ROOT=Path(__file__).resolve().parents[1]
+PACK=ROOT/'content/terrains/taiwan-strait'
+
+
+def main():
+    manifest=json.loads((PACK/'detail/manifest.json').read_text())
+    n=manifest['segments'];count=2**manifest['maxLevel'];size=n*count+1
+    heights=np.empty((size,size),dtype=np.float32)
+    folder=PACK/'detail'/manifest['revision']/str(manifest['maxLevel'])
+    for y in range(count):
+        for x in range(count):
+            heights[y*n:y*n+n+1,x*n:x*n+n+1]=np.fromfile(folder/f'{x}-{y}.f32',dtype='<f4').reshape(n+1,n+1)
+    width=manifest['widthMeters'];height=manifest['heightMeters']
+    x=np.linspace(-width/2,width/2,size);north=np.linspace(height/2,-height/2,size)
+    generator=contourpy.contour_generator(x=x,y=north,z=heights,line_type='Separate',corner_mask=False)
+    tolerance=manifest['sampleSpacingMeters']/4
+    paths=[]
+    for level in manifest['contourLevels']:
+        if level>=0:continue
+        for points in generator.lines(level):
+            line=LineString(points)
+            if line.length<manifest['sampleSpacingMeters']*2:continue
+            line=line.simplify(tolerance,preserve_topology=True)
+            if len(line.coords)<2:continue
+            west,south,east,north=line.bounds
+            paths.append({'level':level,'span':round(math.hypot(east-west,north-south)),
+                          'points':[[round(a),round(b)] for a,b in line.coords]})
+    result={'version':1,'sourceRevision':manifest['revision'],'sourceSpacingMeters':manifest['sampleSpacingMeters'],
+            'simplificationMeters':tolerance,'note':'ETOPO depth isolines, stitched across tile boundaries. Cartographic simplification only; source heights are unchanged.',
+            'paths':paths}
+    out=PACK/'bathymetry-contours.json';out.write_text(json.dumps(result,separators=(',',':')))
+    print(f'{len(paths)} continuous paths, {sum(len(p["points"]) for p in paths)} vertices; {out.stat().st_size} bytes')
+
+
+if __name__=='__main__':main()

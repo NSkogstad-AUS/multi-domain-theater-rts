@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "segments": 128,
+  "maxLevel": 4,
+  "widthMeters": 1000000.0,
+  "heightMeters": 1000000.0,
+  "sampleSpacingMeters": 488.28125,
+  "revision": "da365f835d39fb22",
+  "minElevation": -8908.0,
+  "maxElevation": 3764.6357421875,
+  "tileRoot": "/terrains/taiwan-strait/detail/da365f835d39fb22",
+  "zeroIsNoData": false,
+  "contourLevels": [
+    -8000,
+    -6000,
+    -4000,
+    -2000,
+    -1000,
+    -500,
+    -200,
+    -100,
+    -50,
+    0,
+    100,
+    500,
+    1000,
+    1500,
+    2000,
+    2500,
+    3000,
+    3500
+  ]
+}
