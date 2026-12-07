@@ -169,19 +169,27 @@ export function threat(
   return null;
 }
 /**
- * Display outline for one site's ranges (bearings wrap): a median over five
- * bearings drops spikes through narrow valleys, then a three-bearing mean
- * rounds the steps. Coverage physics stays in radarCoverage.
+ * Display outline for one site's ranges (bearings wrap). On a ~1 km grid each
+ * bearing either clears a small headland or island or not, so coastal sites
+ * read as a comb of thin fingers. Fill gaps, then drop fingers, narrower than
+ * 2k + 1 bearings (14° at k = 3); wider shadows and lobes stay. A
+ * three-bearing mean rounds the steps. Coverage physics stays in radarCoverage.
  */
-export function smoothRing(ranges: number[]) {
+export function smoothRing(ranges: number[], k = 3) {
   const n = ranges.length,
-    at = (values: number[], i: number) => values[(i + n) % n];
-  const median = ranges.map(
-    (_, i) =>
-      [-2, -1, 0, 1, 2].map((k) => at(ranges, i + k)).sort((a, b) => a - b)[2],
-  );
-  return median.map(
-    (_, i) => (at(median, i - 1) + median[i] + at(median, i + 1)) / 3,
+    window = (values: number[], pick: (...v: number[]) => number) =>
+      values.map((_, i) =>
+        pick(
+          ...Array.from(
+            { length: 2 * k + 1 },
+            (_, j) => values[(i + j - k + n) % n],
+          ),
+        ),
+      ),
+    filled = window(window(ranges, Math.max), Math.min),
+    open = window(window(filled, Math.min), Math.max);
+  return open.map(
+    (_, i) => (open[(i + n - 1) % n] + open[i] + open[(i + 1) % n]) / 3,
   );
 }
 

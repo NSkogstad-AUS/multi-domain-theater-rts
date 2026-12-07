@@ -336,14 +336,17 @@ test("radar coverage follows earth curvature and terrain shadows", async () => {
 test("radar rings drop valley spikes and isolines trace closed edges", async () => {
   const { smoothRing } = await load("../src/scene/MilSymbol.ts");
   const { isoline } = await load("../src/scene/ContourStyle.ts");
-  // One or two bearings slipping through a valley are removed; a wide lobe stays.
-  const ranges = new Array(36).fill(10000);
+  // Isolated one- or two-bearing fingers are removed; a seven-bearing lobe stays.
+  const ranges = new Array(72).fill(10000);
   ranges[3] = 60000;
   ranges[20] = ranges[21] = 60000;
-  for (let i = 25; i < 32; i++) ranges[i] = 40000;
+  for (let i = 30; i < 37; i++) ranges[i] = 40000;
+  // A comb of fingers with one-bearing shadows becomes one solid fan.
+  for (let i = 50; i < 62; i++) ranges[i] = i % 2 ? 50000 : 3000;
   const ring = smoothRing(ranges);
   assert.ok(ring[3] < 11000 && ring[20] < 11000 && ring[21] < 11000);
-  assert.ok(ring[28] > 39000, "a seven-bearing lobe is real coverage");
+  assert.ok(ring[33] > 39000, "a seven-bearing lobe is real coverage");
+  assert.ok(ring[54] > 45000 && ring[55] > 45000, "comb filled into a fan");
   // A raised 2×2 block in a 4×4 grid gives one closed loop of 8 segments.
   const block = [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0];
   assert.equal(isoline(block, 4, 0.5).length / 4, 8);
