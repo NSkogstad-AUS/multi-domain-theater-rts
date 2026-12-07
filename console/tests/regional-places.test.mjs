@@ -348,3 +348,24 @@ test("radar rings drop valley spikes and isolines trace closed edges", async () 
   const block = [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0];
   assert.equal(isoline(block, 4, 0.5).length / 4, 8);
 });
+
+test("rings mostly inside a larger ring share its outline; distinct rings stay separate", async () => {
+  const { groupRings, groupOutline } = await load("../src/scene/MilSymbol.ts");
+  const ring = (east, north, r) => ({ east, north, ranges: new Array(72).fill(r) });
+  const big = ring(0, 0, 50000),
+    inner = ring(10000, 0, 20000), // fully inside big
+    halfOver = ring(60000, 0, 50000), // overlaps big by about a third
+    far = ring(300000, 0, 20000);
+  const groups = groupRings([inner, big, halfOver, far]);
+  assert.equal(groups.length, 3);
+  assert.ok(groups.some((g) => g.includes(big) && g.includes(inner)));
+  assert.ok(groups.some((g) => g.length === 1 && g[0] === halfOver));
+  // Outline points of two overlapping discs lie on the edge of their union.
+  const outline = groupOutline([ring(-6000, 0, 10000), ring(6000, 0, 10000)], 1000);
+  assert.ok(outline.length > 40);
+  for (let i = 0; i < outline.length; i += 2) {
+    const [e, n] = outline.slice(i, i + 2);
+    const edge = Math.min(Math.hypot(e + 6000, n), Math.hypot(e - 6000, n)) - 10000;
+    assert.ok(Math.abs(edge) < 1000, `outline point ${e},${n} is ${edge} m from the edge`);
+  }
+});

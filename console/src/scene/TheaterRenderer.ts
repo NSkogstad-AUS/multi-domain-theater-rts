@@ -19,9 +19,12 @@ import {
   siteKind,
 } from "../simulation/RegionalPlaces";
 import {
+  groupOutline,
+  groupRings,
   installationSymbol,
   radarCoverage,
   smoothRing,
+  type Envelope,
   threat,
   unitSymbol,
 } from "./MilSymbol";
@@ -920,10 +923,7 @@ export class TheaterRenderer {
     this.threatPlaces = places;
     while (this.threats.children.length)
       disposeObject(this.threats.children[0]);
-    const envelopes = {
-      radar: [] as { east: number; north: number; ranges: number[] }[],
-      missile: [] as { east: number; north: number; ranges: number[] }[],
-    };
+    const envelopes = { radar: [] as Envelope[], missile: [] as Envelope[] };
     for (const p of places) {
       if (p.kind !== "military-site" || affiliation(p) !== "hostile") continue;
       const [east, north] = p.position;
@@ -943,31 +943,45 @@ export class TheaterRenderer {
           : new Array(96).fill(t.range);
       envelopes[t.kind].push({ east, north, ranges });
     }
-    // One ring per site. Catalogue duplicates within 1 km would draw the same
-    // ring twice; radar rings are smoothed for display (see smoothRing).
+    // Catalogue duplicates within 1 km would draw the same ring twice. Radar
+    // rings are smoothed for display; rings lying mostly inside a larger one
+    // share its outline (groupRings), so every site's coverage stays visible.
     const rings = {
       radar: [] as THREE.Vector3[],
       missile: [] as THREE.Vector3[],
     };
+    const point = (east: number, north: number) =>
+      new THREE.Vector3(east, 10, -north);
     for (const kind of ["radar", "missile"] as const) {
-      const kept: typeof envelopes.radar = [];
+      const kept: Envelope[] = [];
       for (const site of envelopes[kind])
         if (
           !kept.some(
             (o) => Math.hypot(o.east - site.east, o.north - site.north) < 1000,
           )
         )
-          kept.push(site);
-      for (const { east, north, ranges: raw } of kept) {
-        const ranges = kind === "radar" ? smoothRing(raw) : raw;
+          kept.push(
+            kind === "radar"
+              ? { ...site, ranges: smoothRing(site.ranges) }
+              : site,
+          );
+      for (const group of kind === "radar"
+        ? groupRings(kept)
+        : kept.map((s) => [s])) {
+        if (group.length > 1) {
+          const outline = groupOutline(group);
+          for (let i = 0; i + 1 < outline.length; i += 2)
+            rings[kind].push(point(outline[i], outline[i + 1]));
+          continue;
+        }
+        const { east, north, ranges } = group[0];
         for (let i = 0; i < ranges.length; i++)
           for (const j of [i, (i + 1) % ranges.length]) {
             const a = (j / ranges.length) * Math.PI * 2;
             rings[kind].push(
-              new THREE.Vector3(
+              point(
                 east + Math.cos(a) * ranges[j],
-                10,
-                -(north + Math.sin(a) * ranges[j]),
+                north + Math.sin(a) * ranges[j],
               ),
             );
           }

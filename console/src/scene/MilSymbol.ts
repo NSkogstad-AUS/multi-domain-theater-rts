@@ -1,5 +1,6 @@
 import type { Affiliation } from "../simulation/RegionalPlaces";
 import type { Domain, ReferencePlace, Team } from "../simulation/types";
+import { isoline } from "./ContourStyle";
 
 // MIL-STD-2525D / APP-6D style installation symbol: frame shape and fill give
 // affiliation (friend rectangle, hostile diamond, neutral square), the bar on
@@ -181,5 +182,99 @@ export function smoothRing(ranges: number[]) {
   );
   return median.map(
     (_, i) => (at(median, i - 1) + median[i] + at(median, i + 1)) / 3,
+  );
+}
+
+export type Envelope = { east: number; north: number; ranges: number[] };
+/** How far a point lies inside a ring (negative outside); the ring gives a
+ *  reach per bearing, counter-clockwise from east, interpolated between. */
+function margin({ east, north, ranges }: Envelope, e: number, n: number) {
+  const de = e - east,
+    dn = n - north,
+    f = ((Math.atan2(dn, de) / (2 * Math.PI) + 1) % 1) * ranges.length,
+    i = Math.floor(f) % ranges.length,
+    t = f - Math.floor(f);
+  return (
+    ranges[i] * (1 - t) +
+    ranges[(i + 1) % ranges.length] * t -
+    Math.hypot(de, dn)
+  );
+}
+/**
+ * Fold rings lying mostly (`share` of their area) inside a larger ring's group
+ * into that group, smallest first. Each group is drawn as one outline, so no
+ * site's coverage is dropped while near-duplicate rings stop piling up.
+ */
+export function groupRings(rings: Envelope[], share = 0.9) {
+  const weights = [0.1, 0.3, 0.5, 0.7, 0.9];
+  // Area samples: five radii per bearing, weighted by the area each stands for.
+  const samples = rings.map(({ east, north, ranges }) =>
+    ranges.flatMap((r, b) => {
+      const a = (b / ranges.length) * 2 * Math.PI;
+      return weights.map((f) => [
+        east + Math.cos(a) * f * r,
+        north + Math.sin(a) * f * r,
+        f * r * r,
+      ]);
+    }),
+  );
+  const area = samples.map((s) => s.reduce((sum, [, , w]) => sum + w, 0)),
+    far = rings.map((r) => Math.max(...r.ranges)),
+    groups = rings.map((r) => [r]);
+  const order = rings.map((_, i) => i).sort((a, b) => area[a] - area[b]);
+  for (const i of order) {
+    let best = -1,
+      bestShare = share;
+    for (const j of order) {
+      if (j === i || !groups[j].length || area[j] < area[i]) continue;
+      if (
+        Math.hypot(
+          rings[i].east - rings[j].east,
+          rings[i].north - rings[j].north,
+        ) >
+        far[i] + far[j]
+      )
+        continue;
+      // Stop as soon as too much of ring i is known to lie outside.
+      let outside = 0;
+      for (const [e, n, w] of samples[i]) {
+        if (groups[j].some((m) => margin(m, e, n) >= 0)) continue;
+        outside += w;
+        if (outside > (1 - bestShare) * area[i]) break;
+      }
+      const inside = 1 - outside / area[i];
+      if (inside >= bestShare) {
+        best = j;
+        bestShare = inside;
+      }
+    }
+    if (best >= 0) groups[best].push(...groups[i].splice(0));
+  }
+  return groups.filter((g) => g.length);
+}
+/**
+ * Outline of a group's combined coverage as [east, north] segment endpoints
+ * (pairs of points), traced on a `cell`-metre grid over the group's extent.
+ */
+export function groupOutline(group: Envelope[], cell = 2000) {
+  const reach = group.map((r) => Math.max(...r.ranges)),
+    west = Math.min(...group.map((r, i) => r.east - reach[i])) - 2 * cell,
+    east = Math.max(...group.map((r, i) => r.east + reach[i])) + 2 * cell,
+    south = Math.min(...group.map((r, i) => r.north - reach[i])) - 2 * cell,
+    north = Math.max(...group.map((r, i) => r.north + reach[i])) + 2 * cell,
+    columns = Math.ceil((east - west) / cell) + 1,
+    rows = Math.ceil((north - south) / cell) + 1,
+    field = new Float32Array(columns * rows);
+  // Signed distance inside the nearest-reaching member, clamped to ±2 cells.
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < columns; x++) {
+      const e = west + x * cell,
+        n = north - y * cell;
+      let best = -2 * cell;
+      for (const member of group) best = Math.max(best, margin(member, e, n));
+      field[y * columns + x] = Math.min(2 * cell, best);
+    }
+  return isoline(field, columns, 0).map((v, i) =>
+    i % 2 ? north - v * cell : west + v * cell,
   );
 }
