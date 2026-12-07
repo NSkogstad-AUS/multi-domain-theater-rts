@@ -118,7 +118,8 @@ export function decodeStructures(buffer: ArrayBuffer, entry: StructureEntry) {
   if (magic === TMS2) {
     // Int16Array assignment wraps, matching the writer's wrapping deltas.
     if (entry.scale !== 1)
-      for (let i = 3; i < positions.length; i++) positions[i] += positions[i - 3];
+      for (let i = 3; i < positions.length; i++)
+        positions[i] += positions[i - 3];
     for (let i = 0, prev = 0; i < indices; i++) {
       const z = index[i];
       prev = (prev + ((z >>> 1) ^ -(z & 1))) >>> 0;
