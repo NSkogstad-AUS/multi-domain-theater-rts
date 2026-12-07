@@ -105,13 +105,17 @@ function bake(g,scale){
   const positions=quantized?Int16Array.from(g.positions,v=>{
     const q=Math.round(v/scale);if(q< -32768||q>32767)throw Error('Mapped geometry exceeds tile quantization bounds');return q;
   }):Float32Array.from(g.positions);
+  // TMS2 stores Int16 positions as per-axis deltas (wrapping) and indices as
+  // zigzag deltas: same mesh, about 60% smaller once gzipped. The console undoes both.
+  if(quantized)for(let i=positions.length-1;i>=3;i--)positions[i]-=positions[i-3];
   const start=16+groups.length*12;
   const indexOffset=(start+positions.byteLength+3)&~3;
   const buffer=Buffer.alloc(indexOffset+total*4);
-  buffer.writeUInt32LE(0x31534d54,0);buffer.writeUInt32LE(count,4);buffer.writeUInt32LE(total,8);buffer.writeUInt32LE(groups.length,12);
+  buffer.writeUInt32LE(0x32534d54,0);buffer.writeUInt32LE(count,4);buffer.writeUInt32LE(total,8);buffer.writeUInt32LE(groups.length,12);
   let at=16;for(const group of groups)for(const value of group){buffer.writeUInt32LE(value,at);at+=4;}
   Buffer.from(positions.buffer).copy(buffer,start);
-  at=indexOffset;for(const part of g.indices)for(const index of part){buffer.writeUInt32LE(index,at);at+=4;}
+  let prev=0;at=indexOffset;
+  for(const part of g.indices)for(const index of part){const d=index-prev;prev=index;buffer.writeUInt32LE(((d<<1)^(d>>31))>>>0,at);at+=4;}
   const hash=createHash('sha256').update(buffer).digest('hex');
   const compressed=gzipSync(buffer,{level:9,mtime:0});
   const file=`${hash.slice(0,16)}.bin.gz`;writeFileSync(join(OUT,file),compressed);

@@ -61,6 +61,12 @@ gl_FragDepth -= ${DRAPE_DEPTH_BIAS.toFixed(6)};
   material.customProgramCacheKey = () => "map-structure-drape-v1";
 }
 
+// TMS1: raw positions and indices. TMS2: Int16 positions as per-axis deltas,
+// indices as zigzag deltas (see tools/build_map_structures.mjs).
+const TMS1 = 0x31534d54,
+  TMS2 = 0x32534d54,
+  MAGICS = [TMS1, TMS2];
+
 export async function decompressStructures(
   buffer: ArrayBuffer,
   entry: StructureEntry,
@@ -69,7 +75,7 @@ export async function decompressStructures(
   // mesh magic before decompressing, so static and compression-aware hosts work.
   if (
     buffer.byteLength >= 4 &&
-    new DataView(buffer).getUint32(0, true) === 0x31534d54
+    MAGICS.includes(new DataView(buffer).getUint32(0, true))
   )
     return buffer;
   if (entry.compression !== "gzip") return buffer;
@@ -85,11 +91,12 @@ export function decodeStructures(buffer: ArrayBuffer, entry: StructureEntry) {
   if (buffer.byteLength < 16 || buffer.byteLength !== entry.bytes)
     throw new Error("Mapped structure mesh has an invalid length.");
   const header = new DataView(buffer);
-  const vertices = header.getUint32(4, true),
+  const magic = header.getUint32(0, true),
+    vertices = header.getUint32(4, true),
     indices = header.getUint32(8, true),
     groups = header.getUint32(12, true);
   if (
-    header.getUint32(0, true) !== 0x31534d54 ||
+    !MAGICS.includes(magic) ||
     !vertices ||
     vertices > 2_000_000 ||
     indices > 6_000_000 ||
@@ -108,6 +115,16 @@ export function decodeStructures(buffer: ArrayBuffer, entry: StructureEntry) {
       ? new Float32Array(buffer, start, vertices * 3)
       : new Int16Array(buffer, start, vertices * 3);
   const index = new Uint32Array(buffer, indexOffset, indices);
+  if (magic === TMS2) {
+    // Int16Array assignment wraps, matching the writer's wrapping deltas.
+    if (entry.scale !== 1)
+      for (let i = 3; i < positions.length; i++) positions[i] += positions[i - 3];
+    for (let i = 0, prev = 0; i < indices; i++) {
+      const z = index[i];
+      prev = (prev + ((z >>> 1) ^ -(z & 1))) >>> 0;
+      index[i] = prev;
+    }
+  }
   for (const value of positions)
     if (!Number.isFinite(value)) throw new Error("Invalid mapped coordinate.");
   for (const value of index)

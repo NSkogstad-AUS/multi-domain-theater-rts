@@ -145,3 +145,19 @@ test("regional overview meshes decode 2 m integer coordinates", () => {
   g.dispose();
   assert.throws(() => decodeStructures(buffer, { ...entry, scale: 3 }), /scale/);
 });
+
+test("delta-coded TMS2 meshes decode to the same geometry as raw TMS1", () => {
+  const { buffer, entry } = fixture();
+  const raw = decodeStructures(buffer.slice(0), entry);
+  const packed = buffer.slice(0), v = new DataView(packed);
+  v.setUint32(0, 0x32534d54, true);
+  // Writer's encoding: per-axis wrapping deltas, zigzag index deltas.
+  const p = new Int16Array(packed, 28, 9);
+  p.set([0, 0, 0, 20, 0, 0, -20, 0, -20]);
+  new Uint32Array(packed, 48, 3).set([0, 2, 2]);
+  const g = decodeStructures(packed, entry);
+  assert.deepEqual([...g.attributes.position.array], [...raw.attributes.position.array]);
+  assert.deepEqual([...g.index.array], [...raw.index.array]);
+  g.dispose();
+  raw.dispose();
+});
