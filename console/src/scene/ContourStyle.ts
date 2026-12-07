@@ -57,39 +57,3 @@ export function isoline(
     }
   return segments;
 }
-
-/** Join isoline segments end to end into polylines of [x, y, x, y, ...]. */
-export function chainSegments(segments: number[]) {
-  const key = (x: number, y: number) => `${x.toFixed(4)},${y.toFixed(4)}`,
-    ends = new Map<string, number[]>(),
-    used = new Uint8Array(segments.length / 4),
-    lines: number[][] = [];
-  for (let s = 0; s < used.length; s++)
-    for (const at of [0, 2]) {
-      const k = key(segments[s * 4 + at], segments[s * 4 + at + 1]);
-      ends.set(k, [...(ends.get(k) ?? []), s]);
-    }
-  // Walk from the end of `line` through unused segments sharing that point.
-  const extend = (line: number[]) => {
-    for (;;) {
-      const k = key(line[line.length - 2], line[line.length - 1]),
-        next = ends.get(k)?.find((s) => !used[s]);
-      if (next === undefined) return;
-      used[next] = 1;
-      const [x0, y0, x1, y1] = segments.slice(next * 4, next * 4 + 4);
-      line.push(...(key(x0, y0) === k ? [x1, y1] : [x0, y0]));
-    }
-  };
-  for (let s = 0; s < used.length; s++) {
-    if (used[s]) continue;
-    used[s] = 1;
-    const line = segments.slice(s * 4, s * 4 + 4);
-    extend(line);
-    const back = [];
-    for (let i = line.length - 2; i >= 0; i -= 2)
-      back.push(line[i], line[i + 1]);
-    extend(back); // open lines: grow the other end too
-    lines.push(back);
-  }
-  return lines;
-}

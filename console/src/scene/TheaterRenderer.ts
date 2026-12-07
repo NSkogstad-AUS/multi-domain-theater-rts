@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
-  chainSegments,
   isoline,
   CONTOUR_STYLES,
   CONTOUR_RENDER_ORDER,
@@ -20,9 +19,9 @@ import {
   siteKind,
 } from "../simulation/RegionalPlaces";
 import {
-  coverageField,
   installationSymbol,
   radarCoverage,
+  smoothRing,
   threat,
   unitSymbol,
 } from "./MilSymbol";
@@ -944,27 +943,35 @@ export class TheaterRenderer {
           : new Array(96).fill(t.range);
       envelopes[t.kind].push({ east, north, ranges });
     }
-    // Draw only the outer edge of each kind's combined coverage: overlapping
-    // site outlines are unreadable. Chained so dashes run along the edge.
-    const half = this.theaterRadius,
-      cell = 2000;
+    // One ring per site. Catalogue duplicates within 1 km would draw the same
+    // ring twice; radar rings are smoothed for display (see smoothRing).
     const rings = {
       radar: [] as THREE.Vector3[],
       missile: [] as THREE.Vector3[],
     };
     for (const kind of ["radar", "missile"] as const) {
-      if (!envelopes[kind].length) continue;
-      const { field, columns } = coverageField(envelopes[kind], half, cell);
-      for (const line of chainSegments(isoline(field, columns, 0)))
-        for (let i = 0; i + 3 < line.length; i += 2)
-          for (const j of [i, i + 2])
+      const kept: typeof envelopes.radar = [];
+      for (const site of envelopes[kind])
+        if (
+          !kept.some(
+            (o) => Math.hypot(o.east - site.east, o.north - site.north) < 1000,
+          )
+        )
+          kept.push(site);
+      for (const { east, north, ranges: raw } of kept) {
+        const ranges = kind === "radar" ? smoothRing(raw) : raw;
+        for (let i = 0; i < ranges.length; i++)
+          for (const j of [i, (i + 1) % ranges.length]) {
+            const a = (j / ranges.length) * Math.PI * 2;
             rings[kind].push(
               new THREE.Vector3(
-                line[j] * cell - half,
+                east + Math.cos(a) * ranges[j],
                 10,
-                line[j + 1] * cell - half,
+                -(north + Math.sin(a) * ranges[j]),
               ),
             );
+          }
+      }
     }
     const segments = (
       points: THREE.Vector3[],
@@ -981,16 +988,20 @@ export class TheaterRenderer {
     const style = { color: "#e2523f", transparent: true, depthTest: false };
     segments(
       rings.radar,
-      new THREE.LineBasicMaterial({ ...style, opacity: 0.28 }),
+      this.clipToBoundary(
+        new THREE.LineBasicMaterial({ ...style, opacity: 0.28 }),
+      ),
     );
     segments(
       rings.missile,
-      new THREE.LineDashedMaterial({
-        ...style,
-        opacity: 0.6,
-        dashSize: 3000,
-        gapSize: 2500,
-      }),
+      this.clipToBoundary(
+        new THREE.LineDashedMaterial({
+          ...style,
+          opacity: 0.6,
+          dashSize: 3000,
+          gapSize: 2500,
+        }),
+      ),
     );
     this.invalidate();
   }
