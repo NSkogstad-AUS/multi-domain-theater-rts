@@ -1,10 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "segments": 128,
   "maxLevel": 6,
   "widthMeters": 29062.181,
   "heightMeters": 29062.181,
   "sampleSpacingMeters": 3.5476295166015626,
+  "heightStep": 0.05,
   "revision": "f2e6e80668f42898",
   "tileRoot": "/terrains/lofoten/detail/f2e6e80668f42898",
   "minElevation": -398.0199890136719,

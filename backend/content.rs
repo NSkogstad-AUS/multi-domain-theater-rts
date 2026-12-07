@@ -452,7 +452,7 @@ impl Catalog {
                     );
                 }
                 ensure!(
-                    detail["version"].as_u64() == Some(1) && detail["revision"] == revision,
+                    detail["version"].as_u64() == Some(2) && detail["revision"] == revision,
                     "Detail terrain revision mismatch"
                 );
                 let n = detail["segments"]
@@ -473,11 +473,19 @@ impl Catalog {
                 for k in ["minElevation", "maxElevation"] {
                     number(&detail[k], k, -12000., 20000.)?;
                 }
-                ensure!(
-                    std::fs::metadata(folder.join(format!("detail/{revision}/0/0-0.f32")))?.len()
-                        == (n + 1) * (n + 1) * 4,
-                    "Invalid detail root tile"
+                // Tiles store Int16 multiples of heightStep, gzipped (tools/height_tiles.py).
+                let step = number(&detail["heightStep"], "detail.heightStep", 1e-3, 10.)?;
+                let (low, high) = (
+                    detail["minElevation"].as_f64().unwrap_or(0.),
+                    detail["maxElevation"].as_f64().unwrap_or(0.),
                 );
+                ensure!(
+                    (-low).max(high) / step <= 32767.,
+                    "Detail heights exceed the Int16 range at heightStep"
+                );
+                let root = std::fs::read(folder.join(format!("detail/{revision}/0/0-0.h16.gz")))
+                    .context("Invalid detail root tile")?;
+                ensure!(root.starts_with(&[0x1f, 0x8b]), "Invalid detail root tile");
             }
             // Hash source metadata as well as data, so same-URL edits invalidate browser caches.
             metadata.as_object_mut().unwrap().remove("revision");

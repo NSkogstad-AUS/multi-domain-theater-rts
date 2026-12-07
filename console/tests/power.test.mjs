@@ -187,7 +187,7 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
     await fixture("terrains/test/elevation.f32", Buffer.from([1, 2, 3, 4]));
     await fixture("terrains/test/ATTRIBUTION.md", "Source attribution");
     await fixture(
-      `terrains/test/detail/${revision}/0/0-0.f32`,
+      `terrains/test/detail/${revision}/0/0-0.h16.gz`,
       Buffer.from([5, 6, 7, 8]),
     );
     await fixture("terrains/test/detail/manifest.json", "{}");
@@ -213,7 +213,7 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
     await fixture("terrains/test/structures/old.bin", "obsolete city revision");
     await fixture("terrains/test/bathymetry-50m.asc", "raw source");
     await fixture(
-      "terrains/test/detail/old/0/0-0.f32",
+      "terrains/test/detail/old/0/0-0.h16.gz",
       "obsolete detail revision",
     );
     copyRuntimeContent(source, output);
@@ -222,7 +222,7 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
       "scenarios/test.json",
       "terrains/test/elevation.f32",
       "terrains/test/ATTRIBUTION.md",
-      `terrains/test/detail/${revision}/0/0-0.f32`,
+      `terrains/test/detail/${revision}/0/0-0.h16.gz`,
       "terrains/test/detail/manifest.json",
       "terrains/test/land-source/receipt.json",
       "terrains/test/structures/manifest.json",
@@ -238,7 +238,7 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
       "land-source/source.tif",
       "land.f32",
       "bathymetry-50m.asc",
-      "detail/old/0/0-0.f32",
+      "detail/old/0/0-0.h16.gz",
       "structures/old.bin",
     ])
       await assert.rejects(access(join(output, "terrains/test", file)), {

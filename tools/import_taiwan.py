@@ -19,12 +19,15 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
+import height_tiles
+
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / 'content/terrains/taiwan-strait'
 OUT = PACK if (PACK/'metadata.json').exists() else ROOT/'.terrain-import/taiwan-strait'
 CENTER_LAT, CENTER_LON = 23.8, 120.35
 EXTENT = 1_000_000.
 SEGMENTS, MAX_LEVEL = 128, 4
+HEIGHT_STEP = 0.5  # metres per stored unit; the display grid is 488 m
 LEVELS = [-8000, -6000, -4000, -2000, -1000, -500, -200, -100, -50,
           0, 100, 500, 1000, 1500, 2000, 2500, 3000, 3500]
 DATASET = 'https://oceanwatch.pifsc.noaa.gov/erddap/griddap/ETOPO_2022_v1_15s'
@@ -141,11 +144,11 @@ def main():
                 tile = detail[y*SEGMENTS*step:(y+1)*SEGMENTS*step+1:step,
                               x*SEGMENTS*step:(x+1)*SEGMENTS*step+1:step]
                 assert tile.shape == (SEGMENTS+1, SEGMENTS+1)
-                np.ascontiguousarray(tile).tofile(folder/f'{x}-{y}.f32')
+                (folder/f'{x}-{y}{height_tiles.SUFFIX}').write_bytes(height_tiles.encode(tile, HEIGHT_STEP))
         print(f'Wrote terrain level {level}: {count*count} tiles', flush=True)
-    manifest = {'version': 1, 'segments': SEGMENTS, 'maxLevel': MAX_LEVEL,
+    manifest = {'version': 2, 'segments': SEGMENTS, 'maxLevel': MAX_LEVEL,
                 'widthMeters': EXTENT, 'heightMeters': EXTENT,
-                'sampleSpacingMeters': EXTENT/(size-1), 'revision': revision,
+                'sampleSpacingMeters': EXTENT/(size-1), 'heightStep': HEIGHT_STEP, 'revision': revision,
                 'minElevation': float(detail.min()), 'maxElevation': float(detail.max()),
                 'tileRoot': f'/terrains/taiwan-strait/detail/{revision}',
                 'zeroIsNoData': False, 'contourLevels': LEVELS}

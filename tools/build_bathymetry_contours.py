@@ -11,6 +11,8 @@ import contourpy
 import numpy as np
 from shapely.geometry import LineString
 
+import height_tiles
+
 ROOT=Path(__file__).resolve().parents[1]
 PACK=ROOT/'content/terrains/taiwan-strait'
 
@@ -22,7 +24,7 @@ def main():
     folder=PACK/'detail'/manifest['revision']/str(manifest['maxLevel'])
     for y in range(count):
         for x in range(count):
-            heights[y*n:y*n+n+1,x*n:x*n+n+1]=np.fromfile(folder/f'{x}-{y}.f32',dtype='<f4').reshape(n+1,n+1)
+            heights[y*n:y*n+n+1,x*n:x*n+n+1]=height_tiles.read(folder/f'{x}-{y}{height_tiles.SUFFIX}', manifest)
     width=manifest['widthMeters'];height=manifest['heightMeters']
     x=np.linspace(-width/2,width/2,size);north=np.linspace(height/2,-height/2,size)
     generator=contourpy.contour_generator(x=x,y=north,z=heights,line_type='Separate',corner_mask=False)

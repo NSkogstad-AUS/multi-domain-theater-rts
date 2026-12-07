@@ -179,6 +179,7 @@ export type TerrainPyramid = {
   widthMeters: number;
   heightMeters: number;
   sampleSpacingMeters: number;
+  heightStep: number;
   revision: string;
   zeroIsNoData?: boolean;
   contourLevels?: number[];

@@ -20,9 +20,12 @@ import numpy as np
 from pyproj import Transformer
 from tifffile import TiffFile
 
+import height_tiles
+
 PACK = Path(__file__).resolve().parents[1] / 'content/terrains/lofoten'
 ENDPOINT = 'https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage'
 SEGMENTS, LEVELS, EXPORTS, EXPORT_SEGMENTS = 128, 6, 8, 1024
+HEIGHT_STEP = 0.05  # metres per stored unit; well inside the laser DTM's accuracy
 
 
 def read_export(raw):
@@ -135,10 +138,10 @@ def main():
             for x in range(2**level):
                 row, col = y*SEGMENTS*stride, x*SEGMENTS*stride
                 tile = combined[row:row+SEGMENTS*stride+1:stride,col:col+SEGMENTS*stride+1:stride]
-                tile.astype('<f4').tofile(folder / f'{x}-{y}.f32')
+                (folder / f'{x}-{y}{height_tiles.SUFFIX}').write_bytes(height_tiles.encode(tile, HEIGHT_STEP))
         print(f'Pyramid level {level}: {4**level} tiles',flush=True)
-    manifest = {'version':1, 'segments':SEGMENTS, 'maxLevel':LEVELS,
-        'widthMeters':width,'heightMeters':height,'sampleSpacingMeters':width/total_segments,
+    manifest = {'version':2, 'segments':SEGMENTS, 'maxLevel':LEVELS,
+        'widthMeters':width,'heightMeters':height,'sampleSpacingMeters':width/total_segments,'heightStep':HEIGHT_STEP,
         'revision':detail_hash,'tileRoot':f'/terrains/lofoten/detail/{detail_hash}',
         'minElevation':float(combined.min()),'maxElevation':float(combined.max()),
         'source':'Kartverket national laser DTM, sampled at 3.55 m; Kartverket 50 m seabed',

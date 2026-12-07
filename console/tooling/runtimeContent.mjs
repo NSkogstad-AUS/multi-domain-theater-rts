@@ -87,7 +87,7 @@ export function copyRuntimeContent(source, destination) {
         {
           recursive: true,
           filter: (path) =>
-            statSync(path).isDirectory() || path.endsWith(".f32"),
+            statSync(path).isDirectory() || path.endsWith(".h16.gz"),
         },
       );
     }

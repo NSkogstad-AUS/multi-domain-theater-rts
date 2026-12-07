@@ -1,10 +1,11 @@
 // Bake mapped footprints into compact, batched meshes; no runtime GIS library.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ShapeUtils, Vector2 } from '../console/node_modules/three/build/three.module.js';
+import { HEIGHT_TILE_SUFFIX, decodeHeights } from '../console/src/scene/heightTiles.ts';
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const PACK=join(ROOT,'content/terrains/taiwan-strait');
@@ -19,8 +20,8 @@ function sample(east,north){
   const x=Math.min(cells-1,Math.floor(gx/n)),y=Math.min(cells-1,Math.floor(gy/n));
   const key=`${x}-${y}`;
   if(!tileCache.has(key)) {
-    const b=readFileSync(join(PACK,'detail',detail.revision,String(detail.maxLevel),`${key}.f32`));
-    tileCache.set(key,new Float32Array(b.buffer,b.byteOffset,b.byteLength/4));
+    const b=gunzipSync(readFileSync(join(PACK,'detail',detail.revision,String(detail.maxLevel),`${key}${HEIGHT_TILE_SUFFIX}`)));
+    tileCache.set(key,decodeHeights(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),n+1,detail.heightStep));
   }
   const h=tileCache.get(key), fx=gx-x*n,fy=gy-y*n;
   const ix=Math.min(n-1,Math.floor(fx)),iy=Math.min(n-1,Math.floor(fy));

@@ -2,9 +2,11 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'tools'))
 
 @unittest.skipUnless(importlib.util.find_spec('numpy'),'Terrain authoring extra required')
 class BathymetryContourTests(unittest.TestCase):
@@ -19,8 +21,9 @@ class BathymetryContourTests(unittest.TestCase):
         heights=np.empty((size,size),dtype=np.float32)
         for y in range(count):
             for x in range(count):
-                path=pack/'detail'/manifest['revision']/str(manifest['maxLevel'])/f'{x}-{y}.f32'
-                heights[y*n:y*n+n+1,x*n:x*n+n+1]=np.fromfile(path,dtype='<f4').reshape(n+1,n+1)
+                import height_tiles
+                path=pack/'detail'/manifest['revision']/str(manifest['maxLevel'])/f'{x}-{y}{height_tiles.SUFFIX}'
+                heights[y*n:y*n+n+1,x*n:x*n+n+1]=height_tiles.read(path,manifest)
         for path in data['paths']:
             self.assertIn(path['level'],manifest['contourLevels']);self.assertLess(path['level'],0)
             a,b=path['points'][0],path['points'][-1]

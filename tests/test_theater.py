@@ -4,6 +4,7 @@ from array import array
 import asyncio
 import copy
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -221,13 +222,13 @@ class ContentTests(unittest.TestCase):
                 self.catalog.validate_asset({'id':'VOID','name':'Void probe','type':'survey-uuv',
                     'position':[1,0,-40],'route':[]},terrain)
 
+    @unittest.skipUnless(importlib.util.find_spec('numpy'),'Terrain authoring extra required')
     def test_detail_pyramid_shares_tile_edges_and_parent_samples(self):
+        sys.path.insert(0,str(ROOT/'tools'));import height_tiles
         pack=ROOT/'content/terrains/lofoten';manifest=json.loads((pack/'detail/manifest.json').read_text())
         n=manifest['segments'];side=n+1;folder=pack/'detail'/manifest['revision']
         def tile(level,x,y):
-            values=array('f');values.frombytes((folder/str(level)/f'{x}-{y}.f32').read_bytes())
-            self.assertEqual(len(values),side*side)
-            return values
+            return height_tiles.read(folder/str(level)/f'{x}-{y}{height_tiles.SUFFIX}',manifest).ravel()
         for level in [2,4,6]:
             x=y=2**(level-1)
             a=tile(level,x,y);east=tile(level,x+1,y);south=tile(level,x,y+1)

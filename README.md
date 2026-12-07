@@ -106,7 +106,7 @@ All runtime terrain data is local. To rebuild the pack explicitly:
 uv run --group terrain python tools/import_detail_terrain.py
 ```
 
-The detail importer retains 64 GeoTIFF exports, resumes from validated local files, and generates seven levels of 129 × 129 height tiles. The current pack is roughly 600 MB including retained sources and physics grids. No external terrain requests occur at runtime. `tools/import_terrain.py` remains a legacy Mapzen importer; it replaces the pack and is not the detailed renderer's source. To refresh the bathymetric source, run `tools/import_bathymetry.py` and then rebuild the detail pyramid. Content reload updates the engine metadata and browser mesh together.
+The detail importer retains 64 GeoTIFF exports, resumes from validated local files, and generates seven levels of 129 × 129 height tiles. The current pack is roughly 280 MB including retained sources and physics grids; the detail tiles themselves are 31 MB, stored as gzipped 5 cm Int16 steps. No external terrain requests occur at runtime. `tools/import_terrain.py` remains a legacy Mapzen importer; it replaces the pack and is not the detailed renderer's source. To refresh the bathymetric source, run `tools/import_bathymetry.py` and then rebuild the detail pyramid. Content reload updates the engine metadata and browser mesh together.
 
 ## Recording and replay
 
