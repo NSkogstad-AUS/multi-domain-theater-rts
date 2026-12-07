@@ -17,7 +17,12 @@ import {
   siteCategory,
   siteKind,
 } from "../simulation/RegionalPlaces";
-import { installationSymbol, threat, unitSymbol } from "./MilSymbol";
+import {
+  installationSymbol,
+  radarCoverage,
+  threat,
+  unitSymbol,
+} from "./MilSymbol";
 import { DEFAULT_VIEW } from "../ui/interactions";
 import { MapStructures } from "./MapStructures";
 import { CameraNavigation, configureMapMouse } from "./CameraNavigation";
@@ -921,7 +926,7 @@ export class TheaterRenderer {
       ? this.options[siteCategory(p.kind)] !== false
       : this.options.placeLabels !== false;
   }
-  /** Radar horizon and anti-ship missile envelopes around hostile sites. */
+  /** Terrain-masked radar coverage and anti-ship missile envelopes around hostile sites. */
   private updateThreats(places: ReferencePlace[]) {
     if (places === this.threatPlaces) return;
     this.threatPlaces = places;
@@ -941,15 +946,24 @@ export class TheaterRenderer {
         ),
       );
       if (!t) continue;
-      const c = this.toScene(p.position);
-      for (let i = 0; i < 96; i++)
-        for (const j of [i, i + 1]) {
-          const a = (j / 96) * Math.PI * 2;
+      const [east, north] = p.position;
+      // Radar follows terrain shadows; the missile envelope is a plain circle.
+      const ranges =
+        t.kind === "radar"
+          ? radarCoverage(
+              (e, n) => sampleTerrain(this.terrain, e, n),
+              east,
+              north,
+            )
+          : new Array(96).fill(t.range);
+      for (let i = 0; i < ranges.length; i++)
+        for (const j of [i, (i + 1) % ranges.length]) {
+          const a = (j / ranges.length) * Math.PI * 2;
           rings[t.kind].push(
             new THREE.Vector3(
-              c.x + Math.cos(a) * t.range,
+              east + Math.cos(a) * ranges[j],
               10,
-              c.z + Math.sin(a) * t.range,
+              -(north + Math.sin(a) * ranges[j]),
             ),
           );
         }

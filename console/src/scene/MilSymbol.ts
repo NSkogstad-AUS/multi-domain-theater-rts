@@ -108,16 +108,52 @@ export function unitSymbol(
   return `<svg viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2">${frame}</g><g transform="translate(${x - 12 * s} ${y - 12 * s}) scale(${s})" fill="none" stroke="currentColor" stroke-width="2.4">${unitIcons[type] ?? fallback}</g></svg>`;
 }
 
-// Planning envelopes for hostile sites. ponytail: physics/nominal values, not
-// unit-specific intelligence; feed real emitter/launcher data in if it exists.
-export const LOW_FLYER_ALTITUDE = 150; // m, target altitude for radar horizon
+// Planning envelopes for hostile sites. Radar coverage follows terrain and
+// earth curvature; mast height and missile range are nominal, not unit-specific
+// intelligence. ponytail: one public range for every coastal anti-ship site;
+// per-site ranges need a sourced dataset.
+export const LOW_FLYER_ALTITUDE = 150; // m above the ground or sea beneath the target
 export const RADAR_MAST = 30; // m above ground, assumed antenna height
 export const ANTI_SHIP_RANGE = 280000; // m, public estimates for YJ-62 class
+const EFFECTIVE_EARTH = (4 / 3) * 6371000; // m, standard refraction
 /** 4/3-earth radar horizon against a target at LOW_FLYER_ALTITUDE, metres. */
 export const radarHorizon = (groundAltitude: number) =>
   4120 *
   (Math.sqrt(Math.max(0, groundAltitude) + RADAR_MAST) +
     Math.sqrt(LOW_FLYER_ALTITUDE));
+/**
+ * Low-flyer coverage on `bearings` evenly spaced bearings (counter-clockwise
+ * from east): the distance at which terrain or the curved sea surface first
+ * hides a target LOW_FLYER_ALTITUDE above the surface beneath it. Coverage
+ * that reappears beyond a ridge is not counted. Over open sea this equals
+ * radarHorizon. `ground` returns elevation; negative values are sea.
+ */
+export function radarCoverage(
+  ground: (east: number, north: number) => number,
+  east: number,
+  north: number,
+  bearings = 180,
+  step = 1000,
+  limit = 600000,
+) {
+  const antenna = Math.max(0, ground(east, north)) + RADAR_MAST;
+  return Array.from({ length: bearings }, (_, b) => {
+    const a = (b / bearings) * 2 * Math.PI,
+      dx = Math.cos(a),
+      dy = Math.sin(a);
+    // Steepest sight-line slope to the surface so far: anything below it is hidden.
+    let mask = -Infinity;
+    for (let d = step; d <= limit; d += step) {
+      const surface =
+        Math.max(0, ground(east + dx * d, north + dy * d)) -
+        (d * d) / (2 * EFFECTIVE_EARTH) -
+        antenna;
+      if ((surface + LOW_FLYER_ALTITUDE) / d < mask) return d - step;
+      mask = Math.max(mask, surface / d);
+    }
+    return limit;
+  });
+}
 export function threat(
   place: ReferencePlace,
   groundAltitude: number,

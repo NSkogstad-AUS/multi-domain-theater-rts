@@ -316,3 +316,19 @@ test("threat rings use radar horizon and skip weather, OTH and missile boats", a
   assert.match(unitSymbol("patrol-frigate", "surface", "blue", ""), /circle.*FF/s);
   assert.match(unitSymbol("patrol-frigate", "surface", "red", ""), /M16 2 30 16/);
 });
+
+test("radar coverage follows earth curvature and terrain shadows", async () => {
+  const { radarCoverage, radarHorizon } = await load("../src/scene/MilSymbol.ts");
+  // Open sea: every bearing reaches the smooth 4/3-earth horizon (within one 1 km step).
+  const sea = radarCoverage(() => -50, 0, 0, 8);
+  for (const r of sea) assert.ok(Math.abs(r - radarHorizon(0)) <= 1000, `sea ${r}`);
+  // A 600 m ridge 20–22 km east hides the low flyer behind it; west stays open.
+  const ridge = (e, n) => (e >= 20000 && e <= 22000 && Math.abs(n) < 30000 ? 600 : 0);
+  const [east, , west] = radarCoverage(ridge, 0, 0, 4);
+  assert.ok(east >= 20000 && east < 30000, `east ${east}`);
+  assert.ok(Math.abs(west - radarHorizon(0)) <= 1000, `west ${west}`);
+  // A hilltop site sees as far as its horizon formula says.
+  const hill = (e, n) => (Math.hypot(e, n) < 500 ? 800 : -20);
+  for (const r of radarCoverage(hill, 0, 0, 4))
+    assert.ok(Math.abs(r - radarHorizon(800)) <= 1000, `hill ${r}`);
+});
