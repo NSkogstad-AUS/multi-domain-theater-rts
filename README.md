@@ -18,6 +18,15 @@ Hover or select a port label to highlight its footprint while keeping its name r
 
 Requires Rust 1.89+, Node.js 22.12+, and a browser with WebGL 2. Use the release build for performance. Python and C++ are needed only for terrain import tools, regression tests, and the retained reference implementation.
 
+One command builds everything, starts the gateway and console, and opens the browser; Ctrl+C stops both. Extra arguments go to the server:
+
+```sh
+./run.sh
+./run.sh --scenario taiwan-strait
+```
+
+To run the pieces yourself:
+
 ```sh
 cargo build --release --locked
 npm install --prefix console --include=dev
