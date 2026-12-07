@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
+  chainSegments,
+  isoline,
   CONTOUR_STYLES,
   CONTOUR_RENDER_ORDER,
   contourBucket,
@@ -18,6 +20,7 @@ import {
   siteKind,
 } from "../simulation/RegionalPlaces";
 import {
+  coverageField,
   installationSymbol,
   radarCoverage,
   threat,
@@ -415,34 +418,20 @@ export class TheaterRenderer {
         0, 100, 200, 400, 600, 800, -100, -200, -300,
       ]) {
         const points: number[] = [];
-        for (let y = 0; y < res; y++)
-          for (let x = 0; x < res; x++) {
-            const ids = [
-              y * columns + x,
-              y * columns + x + 1,
-              (y + 1) * columns + x + 1,
-              (y + 1) * columns + x,
-            ];
-            if (m.zeroIsNoData && ids.some((i) => elevations[i] === 0))
-              continue;
-            const crosses: number[][] = [];
-            for (let edge = 0; edge < 4; edge++) {
-              const a = ids[edge],
-                b = ids[(edge + 1) % 4],
-                ha = elevations[a],
-                hb = elevations[b];
-              if (ha < level === hb < level) continue;
-              const t = (level - ha) / (hb - ha);
-              crosses.push([
-                positions[a * 3] + (positions[b * 3] - positions[a * 3]) * t,
-                level * RELIEF + 2,
-                positions[a * 3 + 2] +
-                  (positions[b * 3 + 2] - positions[a * 3 + 2]) * t,
-              ]);
-            }
-            for (let i = 0; i + 1 < crosses.length; i += 2)
-              points.push(...crosses[i], ...crosses[i + 1]);
-          }
+        const segments = isoline(
+          elevations,
+          columns,
+          level,
+          m.zeroIsNoData
+            ? (ids) => ids.some((i) => elevations[i] === 0)
+            : undefined,
+        );
+        for (let i = 0; i < segments.length; i += 2)
+          points.push(
+            (segments[i] / res - 0.5) * m.widthMeters,
+            level * RELIEF + 2,
+            (segments[i + 1] / res - 0.5) * m.heightMeters,
+          );
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
         const contour = new THREE.LineSegments(
@@ -932,21 +921,18 @@ export class TheaterRenderer {
     this.threatPlaces = places;
     while (this.threats.children.length)
       disposeObject(this.threats.children[0]);
-    const rings = {
-      radar: [] as THREE.Vector3[],
-      missile: [] as THREE.Vector3[],
+    const envelopes = {
+      radar: [] as { east: number; north: number; ranges: number[] }[],
+      missile: [] as { east: number; north: number; ranges: number[] }[],
     };
     for (const p of places) {
       if (p.kind !== "military-site" || affiliation(p) !== "hostile") continue;
+      const [east, north] = p.position;
       const t = threat(
         p,
-        Math.max(
-          p.position[2],
-          sampleTerrain(this.terrain, p.position[0], p.position[1]),
-        ),
+        Math.max(p.position[2], sampleTerrain(this.terrain, east, north)),
       );
       if (!t) continue;
-      const [east, north] = p.position;
       // Radar follows terrain shadows; the missile envelope is a plain circle.
       const ranges =
         t.kind === "radar"
@@ -956,17 +942,29 @@ export class TheaterRenderer {
               north,
             )
           : new Array(96).fill(t.range);
-      for (let i = 0; i < ranges.length; i++)
-        for (const j of [i, (i + 1) % ranges.length]) {
-          const a = (j / ranges.length) * Math.PI * 2;
-          rings[t.kind].push(
-            new THREE.Vector3(
-              east + Math.cos(a) * ranges[j],
-              10,
-              -(north + Math.sin(a) * ranges[j]),
-            ),
-          );
-        }
+      envelopes[t.kind].push({ east, north, ranges });
+    }
+    // Draw only the outer edge of each kind's combined coverage: overlapping
+    // site outlines are unreadable. Chained so dashes run along the edge.
+    const half = this.theaterRadius,
+      cell = 2000;
+    const rings = {
+      radar: [] as THREE.Vector3[],
+      missile: [] as THREE.Vector3[],
+    };
+    for (const kind of ["radar", "missile"] as const) {
+      if (!envelopes[kind].length) continue;
+      const { field, columns } = coverageField(envelopes[kind], half, cell);
+      for (const line of chainSegments(isoline(field, columns, 0)))
+        for (let i = 0; i + 3 < line.length; i += 2)
+          for (const j of [i, i + 2])
+            rings[kind].push(
+              new THREE.Vector3(
+                line[j] * cell - half,
+                10,
+                line[j + 1] * cell - half,
+              ),
+            );
     }
     const segments = (
       points: THREE.Vector3[],

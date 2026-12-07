@@ -167,3 +167,49 @@ export function threat(
     return { kind: "missile", range: ANTI_SHIP_RANGE };
   return null;
 }
+/**
+ * Union of several envelopes as a signed field on a square grid centred on
+ * the theater: each sample holds how far inside the nearest-reaching envelope
+ * it lies (negative outside), clamped to ±2 cells. Row 0 is north. Each
+ * envelope gives a reach per bearing (counter-clockwise from east); a median
+ * over three bearings drops single-bearing spikes through narrow valleys.
+ */
+export function coverageField(
+  envelopes: { east: number; north: number; ranges: number[] }[],
+  half: number,
+  cell: number,
+) {
+  const columns = Math.round((2 * half) / cell) + 1,
+    field = new Float32Array(columns * columns).fill(-2 * cell);
+  for (const { east, north, ranges } of envelopes) {
+    const n = ranges.length,
+      reach = ranges.map((_, i) => {
+        const [a, b, c] = [
+          ranges[(i + n - 1) % n],
+          ranges[i],
+          ranges[(i + 1) % n],
+        ];
+        return Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+      }),
+      far = Math.max(...reach),
+      [x0, x1] = [east - far, east + far].map((e) =>
+        Math.min(columns - 1, Math.max(0, Math.round((e + half) / cell))),
+      ),
+      [y0, y1] = [north + far, north - far].map((nn) =>
+        Math.min(columns - 1, Math.max(0, Math.round((half - nn) / cell))),
+      );
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const de = x * cell - half - east,
+          dn = half - y * cell - north,
+          f = ((Math.atan2(dn, de) / (2 * Math.PI) + 1) % 1) * n,
+          i = Math.floor(f) % n,
+          t = f - Math.floor(f),
+          inside =
+            reach[i] * (1 - t) + reach[(i + 1) % n] * t - Math.hypot(de, dn),
+          k = y * columns + x;
+        if (inside > field[k]) field[k] = Math.min(2 * cell, inside);
+      }
+  }
+  return { field, columns };
+}

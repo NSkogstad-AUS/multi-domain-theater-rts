@@ -332,3 +332,27 @@ test("radar coverage follows earth curvature and terrain shadows", async () => {
   for (const r of radarCoverage(hill, 0, 0, 4))
     assert.ok(Math.abs(r - radarHorizon(800)) <= 1000, `hill ${r}`);
 });
+
+test("coverage edges trace the union of envelopes as continuous lines", async () => {
+  const { coverageField } = await load("../src/scene/MilSymbol.ts");
+  const { isoline, chainSegments } = await load("../src/scene/ContourStyle.ts");
+  // A raised 2×2 block in a 4×4 grid gives one closed loop of 8 segments.
+  const block = [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0];
+  const segments = isoline(block, 4, 0.5);
+  assert.equal(segments.length / 4, 8);
+  const lines = chainSegments(segments);
+  assert.equal(lines.length, 1, "one continuous edge");
+  assert.deepEqual(lines[0].slice(0, 2), lines[0].slice(-2), "closed loop");
+  // Two overlapping 10 km discs: points inside either are covered, the gap beyond is not.
+  const disc = (east) => ({ east, north: 0, ranges: new Array(36).fill(10000) });
+  const { field, columns } = coverageField([disc(-6000), disc(6000)], 30000, 1000);
+  const at = (east, north) => field[((30000 - north) / 1000) * columns + (east + 30000) / 1000];
+  assert.ok(at(0, 0) > 0 && at(-15000, 0) > 0 && at(15000, 0) > 0);
+  assert.ok(at(0, 12000) < 0 && at(20000, 0) < 0);
+  assert.equal(chainSegments(isoline(field, columns, 0)).length, 1, "one outline for the union");
+  // A single long bearing is a spike through a valley; the median drops it.
+  const spiky = disc(0);
+  spiky.ranges[0] = 25000;
+  const spike = coverageField([spiky], 30000, 1000);
+  assert.ok(spike.field[30 * spike.columns + 30 + 20] < 0, "20 km east stays uncovered");
+});
