@@ -8,7 +8,16 @@ The archived **Northern Passage** (16 assets across four domains) and **Coastal 
 
 Taiwan uses [NOAA ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) land and ocean relief at 15 arc seconds, with approximately 488 m display samples and 977 m physics samples. Land and seabed contours open enabled, at true vertical scale. This adds approximately 25.7 MiB of runtime terrain, streamed in detail tiles as needed. Reference coordinates retain their public sources in the inspector; they do not represent installation boundaries or current deployments. Small islets and nearshore depths are limited by the regional source resolution. Dike-protected and reclaimed lowland that ETOPO places below 0 m (notably the subsided Yunlin–Chiayi–Tainan coast and newer Fujian fill) is drawn as land at +2 m wherever the mapped OSM coastline puts it on land; mapped rivers stay water. This is a display correction only: simulation heights are unchanged. Rebuild it after a terrain or OSM update with `uv run --group terrain python tools/build_lowland_mask.py` (`content/terrains/taiwan-strait/lowland.json`). See [geographic provenance](content/references/README.md).
 
-Taiwan also includes **mapped 3D scenery** from OpenStreetMap: mapped buildings, streets, built-up areas and airfields throughout the visible portions of Taiwan, Fujian, Zhejiang, Guangdong and eastern Jiangxi, plus retained island-airport extracts. Regional views show built-up areas, the road network and large structures; individual buildings stream in as you zoom closer. **Layers → Cities, roads & airfields** toggles the scenery. Tagged heights are used where available; other heights and untagged road widths are estimates. The scenery is static, with no new collision or sensor physics. [© OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright).
+Taiwan also includes **mapped 3D scenery** from OpenStreetMap: mapped buildings, streets, built-up areas and airfields throughout the visible portions of Taiwan, Fujian, Zhejiang, Guangdong and eastern Jiangxi, plus retained island-airport extracts. Regional views show built-up areas, the road network and large structures; individual buildings stream in as you zoom closer. **Layers → Cities, roads & airfields** toggles the scenery. Tagged heights are used where available; other heights and untagged road widths are estimates. Buildings remain static scenery without collision or sensor physics. Ground movement uses the mapped road centerlines. [© OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright).
+
+Taiwan has an additional **1,476,863 sourced building footprints** from Overture's
+18 November 2026 release, bringing the theater to **2,223,904 buildings**, about
+three times its previous coverage. These supplement gaps around Taiwan and
+nearby offshore islands; existing OSM footprints take priority. Their footprints
+come from Qian Shi et al.'s East Asian building dataset via Overture, and their
+6 m display heights are estimates. A larger, byte-bounded tile budget keeps
+more neighborhoods visible on approach. [Overture attribution](https://docs.overturemaps.org/attribution/)
+· [Qian Shi et al., CC BY 4.0](https://doi.org/10.5281/zenodo.8174931).
 
 **Find asset or location** searches the whole regional catalogue by English/local name or type. Double-click a map label or use its focus button to anchor the camera. Towns, villages and hamlets appear progressively on zoom; collision filtering and an 80-label pool keep extra map labels bounded. Duplicate aerodromes share a label while retaining their mapped footprint and independent OurAirports source. More than 1,000 mapped facility footprints are available for highlighting. Reference mapping can be incomplete or dated; military-site markers do not describe current deployments, readiness or affiliation, and missing buildings are not invented.
 
@@ -45,6 +54,17 @@ npm run dev --prefix console
 ```
 
 Open **http://127.0.0.1:5173**. Scenarios load paused. Select **Run** or press **Space**. The gateway binds to 127.0.0.1:8765; the console binds to 127.0.0.1:5173. Stop any existing Python theater gateway before starting the Rust server on that port. The original survey gateway is a different executable and is not used by the console.
+
+Use the **sun/moon button** in the command bar to switch between light and dark
+mode. The console follows your system appearance until you choose a mode, then
+remembers your choice locally. The interface and map ocean change together;
+terrain elevations and simulation state stay the same.
+
+Use the map toolbar's **Seabed depth** button or **B** to inspect the real NOAA
+seafloor. The Taiwan Strait now has shallow 10–200 m contours, metre labels and
+relief that expose its banks and channels. These are derived from the
+existing 15 arc-second ETOPO 2022 model at true vertical scale; no depths are
+invented. Click a sea grid square for its model depth and source context.
 
 The Rust executable owns the simulation, content catalog, WebSocket gateway, recording and replay in one process. It preserves the browser protocol and existing scenario and terrain formats. Options include `--scenario`, `--port`, `--content`, `--log`, `--replay` and `--speed`; run `./target/release/theater-server --help` for usage. The retained C++/Python implementation remains available for reference and parity testing.
 
@@ -105,7 +125,9 @@ Reimport with `uv run tools/import_clouds.py taiwan-strait --hours 24 --interval
 
 Scenario positions are **[east, north, altitude]**, in metres relative to the terrain pack center. Altitude is positive up; underwater depths are negative. Ground height follows the DEM and surface assets remain at sea zero. The renderer maps these to Three.js east/up/south coordinates. **One scene unit equals one metre on every axis**, including terrain heights, bathymetric depths and asset altitudes. No vertical exaggeration is applied. Taiwan's surface depth chart projects isolines onto the ocean; the cutaway retains their physical depths. Platforms are clickable vector symbols, without vehicle meshes or external model files.
 
-Navigation uses bounded speed, acceleration, turning and climb/descent rates. It follows waypoints, stops when its domain cannot traverse a proposed step, and consumes illustrative fuel/energy. Aircraft remain above configured terrain clearance; submerged platforms maintain seabed clearance and a five-metre surface ceiling. A blocked route is reported in the inspector and must be revised; the engine does not currently plan a path around obstacles.
+Navigation uses bounded speed, acceleration, turning and climb/descent rates. It follows waypoints, stops when its domain cannot traverse a proposed step, and consumes illustrative fuel/energy. Aircraft remain above configured terrain clearance; submerged platforms maintain seabed clearance and a five-metre surface ceiling. A blocked route is reported in the inspector and must be revised.
+
+On Taiwan, ground orders automatically plan along the offline mapped roads. Zoom in to see the road-following route; zoom out for the destination arrow (the next stop for a patrol). Vehicles slow for bends and stop at their destination. Entry and exit connectors can cross up to 500 m of known land; orders without a connected mapped road return an error and keep the previous order. Older authored patrols without a connected road show **route blocked** until given a valid order. Other terrain packs without a road graph retain terrain-following waypoint movement. This bidirectional planning graph does not model traffic, one-way streets, turn/access restrictions, vehicle clearance or full grade-separated junction topology. Other domains still require authored obstacle-free routes.
 
 Detection, missile engagements, weather effects on sensors and takeoff, and a replay timeline are modelled coarsely; see `backend/sensing.rs` and `backend/combat.rs` for what each leaves out. Terrain, shoreline contours, water and grid share a circular display boundary inscribed in the source extent. The full square heightfield is retained for physical sampling; the display crops its corners without stretching geography or altering elevations.
 

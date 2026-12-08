@@ -219,6 +219,65 @@ keeps the same east/up/south mapping and true vertical scale as terrain.
 asset visibility and annotations. Retain ODbL attribution when distributing a
 pack or extending these data.
 
+`buildingManifest: "/terrains/<id>/buildings/manifest.json"` optionally adds a
+separate building-only pack. The Taiwan pack supplements OSM with Overture
+release 2026-11-18.0 within 119.2–122.1° E, 21.8–25.5° N. Its 1,476,863 extra
+footprints are drawn from Qian Shi et al.'s East Asian dataset through Overture.
+All currently use explicitly estimated 6 m heights. The original 747,041 OSM
+buildings and all road geometry remain unchanged.
+
+Rebuild after updating OSM scenery with
+`uv run --with overturemaps==2.1.1 --with shapely --with numpy tools/import_building_detail.py`.
+It downloads only the selected region and columns, caches checksummed source
+GeoParquet in `.terrain-import/buildings`, excludes OSM-source duplicates and
+footprints with at least 10% (minimum 2 m²) overlap with existing roof triangles,
+and bakes 4 km tiles through the existing mesh writer. The supplement records
+its OSM source revision; stale supplements report a rebuild while OSM scenery
+remains usable. New footprints never alter the road-routing graph. Keep both
+packs' attribution and source receipts when distributing the runtime.
+
+Fine scenery enters at a projected 0.35 pixels per typical 15 m roof and stays
+until 0.25 pixels to avoid flicker. The renderer permits up to 192 visible tiles
+within 96 MiB of decoded source geometry, with a 256-tile / 160 MiB cache and
+four concurrent requests. The byte limits keep dense cities bounded while
+allowing much broader coverage than a fixed 24-tile cutoff. Building roofs and
+walls write depth in both themes; translucent ink remains for flat map layers.
+
+## Ground road routing
+
+Run `.venv/bin/python tools/build_road_network.py` after rebuilding the Taiwan
+structures. It recovers centerlines from the retained fine road ribbons, joins
+shared endpoints within 0.8 m horizontally and 5 m vertically, and simplifies
+degree-two chains within 0.5 m horizontally and 1 m vertically while preserving
+junctions. No import cache or online routing service is required. Keep the
+generated `roads.json` and `roads-*.bin` parts with the terrain pack; the receipt
+records source revision, SHA-256, counts and ODbL attribution.
+
+The Rust engine loads the graph on the first ground order, checks its checksum
+and structure revision, and uses A* between nearby road projections. Only short
+entry/exit connectors (up to 500 m, checked over known land) leave the mapped
+roads. Disconnected and over-budget orders are rejected atomically. An
+authored patrol without a connected road stays stationary with `route blocked`
+and an explanatory event, so older scenarios still load. A replacement order
+must pass normal road planning. An optional
+`roadPath` in full asset frames carries the computed geometry; original `route`
+destinations remain editable and exportable. Motion frames retain the existing
+protocol. Paths share immutable storage across history frames; the world permits
+16,000 planned road points in total. Hold/resume, patrols, reset and fuel usage
+remain active. Packs without `roads.json` retain waypoint steering.
+
+This is a bidirectional planning graph derived from display geometry. It has no
+one-way, turn, access, weight or bridge-clearance rules, and grade-separated
+connectivity may be incomplete. It neither creates links across missing road
+data nor establishes that a road is suitable for a particular vehicle. Road
+heights follow the mapped geometry, which can differ from the coarse physics
+DEM. The console enters detailed road routes at 12 m per screen pixel and
+returns to destination arrows above 18 m per pixel to avoid zoom flicker.
+
+`tests/test_road_routes.py` checks the native command boundary. The additional
+regional data check is `cargo test --release --lib
+shipped_taipei_roads_route_through_real_connected_segments -- --ignored`.
+
 ## Harbour operations
 
 A scenario's optional `harbour` object describes one designated surface vessel,
