@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the whole theater: build, start the Rust gateway and the console, open the
-# browser. Extra arguments go to the server, e.g. ./run.sh --scenario taiwan-strait
+# browser. Extra arguments go to the server, e.g. ./run.sh --port 8765
 # Ctrl+C stops both.
 set -euo pipefail
 cd "$(dirname "$0")"
