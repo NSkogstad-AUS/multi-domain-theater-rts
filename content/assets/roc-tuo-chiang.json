@@ -15,5 +15,15 @@
     18
   ],
   "sensorRange": 40000,
+  "weapons": [
+    {
+      "name": "Hsiung Feng III",
+      "kind": "anti-ship",
+      "range": 150000,
+      "speed": 680,
+      "pk": 0.6,
+      "rounds": 8
+    }
+  ],
   "description": "Wave-piercing catamaran missile corvette, 700 t. Hsiung Feng II/III and Sky Sword II. Draft 2.3 m."
 }
