@@ -6,6 +6,7 @@ pub mod logistics;
 pub mod combat;
 pub mod sensing;
 pub mod world;
+pub mod roads;
 
 pub fn timestamp() -> f64 {
     std::time::SystemTime::now()
