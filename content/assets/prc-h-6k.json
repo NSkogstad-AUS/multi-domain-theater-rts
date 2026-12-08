@@ -16,5 +16,15 @@
     10.4
   ],
   "sensorRange": 40000,
+  "weapons": [
+    {
+      "name": "YJ-12",
+      "kind": "anti-ship",
+      "range": 400000,
+      "speed": 1000,
+      "pk": 0.5,
+      "rounds": 4
+    }
+  ],
   "description": "PLAAF medium bomber carrying CJ-20 land-attack or YJ-12 anti-ship missiles; combat radius about 3,000 km."
 }
