@@ -1,11 +1,17 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import {
+  isoline,
   CONTOUR_STYLES,
+  LIGHT_CONTOUR_STYLES,
   CONTOUR_RENDER_ORDER,
   contourBucket,
 } from "./ContourStyle";
 import { TerrainPyramid } from "./TerrainPyramid";
+import { SEA_FLAT_LIGHT, SEA_PALETTE_GLSL } from "./SeaStyle";
 import { HarbourLayer } from "./HarbourLayer";
 import { SeabedContours } from "./SeabedContours";
 import { siteHighlight } from "./SiteHighlight";
@@ -17,15 +23,39 @@ import {
   siteCategory,
   siteKind,
 } from "../simulation/RegionalPlaces";
-import { installationSymbol, threat, unitSymbol } from "./MilSymbol";
+import {
+  installationSymbol,
+  radarFloor,
+  splitCovered,
+  type Envelope,
+  type ThreatCatalogue,
+  threat,
+  unitSymbol,
+} from "./MilSymbol";
 import { DEFAULT_VIEW } from "../ui/interactions";
 import { MapStructures } from "./MapStructures";
+import { RadarVolume } from "./RadarVolume";
+import { createFriendlyRadarRings } from "./FriendlyRadarRings";
+import { RadarRingAnnotations, radarRingInfo } from "./RadarRingAnnotations";
+import {
+  radarDrawingRange,
+  radarPreviewMatches,
+  type RadarPreview,
+} from "../simulation/RadarVisuals";
+import { WeatherGrid, type GridCell } from "./WeatherGrid";
+import { WeatherLayer } from "./WeatherLayer";
+import { CloudLayer } from "./CloudLayer";
 import { CameraNavigation, configureMapMouse } from "./CameraNavigation";
 import { CameraZoom } from "./CameraZoom";
 import { RenderLoop } from "./RenderLoop";
-import { sampleTerrain, TEAM_COLORS } from "../simulation/types";
+import {
+  roadDetailAtScale,
+  destinationArrowPositions,
+} from "./RoutePresentation";
+import { sampleTerrain, TEAM_COLORS, visibleTo } from "../simulation/types";
 import type {
   Asset,
+  Missile,
   Domain,
   Position,
   ReferencePlace,
@@ -47,6 +77,10 @@ type Visual = {
   /** Trail samples written so far (ring of TRAIL_POINTS, newest last). */
   trailCount: number;
   lastTime: number;
+  /** Grey line to the ordered destination, and its marker. */
+  goal: THREE.LineSegments;
+  goalMarker: HTMLElement;
+  goalPoint: THREE.Vector3 | null;
 };
 const markerIcons: Record<Domain, string> = {
   air: '<path d="M2 13 12 3l10 10M5 13v7h14v-7"/>',
@@ -76,6 +110,38 @@ function line(points: THREE.Vector3[], color: string, opacity = 1) {
   );
 }
 
+/** Screen-space wide line; WebGL ignores linewidth on plain lines. */
+function wideLine(
+  points: THREE.Vector3[],
+  color: string,
+  width: number,
+  opacity: number,
+  resolution: THREE.Vector2,
+) {
+  const material = new LineMaterial({
+    color,
+    linewidth: width,
+    transparent: true,
+    opacity,
+    depthTest: false,
+    depthWrite: false,
+  });
+  material.resolution.copy(resolution);
+  return new Line2(
+    new LineGeometry().setPositions(points.flatMap((p) => p.toArray())),
+    material,
+  );
+}
+
+export type OrderTarget =
+  | { kind: "point"; east: number; north: number }
+  | { kind: "place"; index: number }
+  | { kind: "asset"; id: string };
+/** Viewport coordinates of the click, for an in-view menu. */
+export type OrderHandler = (
+  target: OrderTarget,
+  at: { x: number; y: number },
+) => void;
 export class TheaterRenderer {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -102,8 +168,30 @@ export class TheaterRenderer {
   };
   private water!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private grid = new THREE.Group();
+  private boundaryRings: THREE.Mesh[] = [];
+  private lightMode = false;
+  private themeUniform = { value: 0 };
+  private depthUniform = { value: 0 };
+  private weatherGrid?: WeatherGrid;
+  private weatherLayer?: WeatherLayer;
+  private clouds?: CloudLayer;
+  private raycaster = new THREE.Raycaster();
   private contours = new THREE.Group();
   private routes = new THREE.Group();
+  private roadDetail = false;
+  /** Ruler and route drafts drawn over everything else. */
+  private sketch = new THREE.Group();
+  /** Missiles in flight, one dot each in the shooter's colour. */
+  private missiles = new THREE.Points(
+    new THREE.BufferGeometry(),
+    new THREE.PointsMaterial({
+      size: 6,
+      sizeAttenuation: false,
+      vertexColors: true,
+      depthTest: false,
+      transparent: true,
+    }),
+  );
   private annotations = new THREE.Group();
   private visuals = new Map<string, Visual>();
   private overlay: HTMLDivElement;
@@ -114,6 +202,8 @@ export class TheaterRenderer {
   private siteOutlines = new Map<string, [number, number][][][]>();
   private siteHighlight = new THREE.Group();
   private hoveredPlace: number | null = null;
+  private focusedPlace: number | null = null;
+  private radarRingAnnotations?: RadarRingAnnotations;
   private selectedPlace: number | null = null;
   private placeAnchor: THREE.Vector3 | null = null;
   private selection = new THREE.Group();
@@ -139,6 +229,7 @@ export class TheaterRenderer {
   private lastScenario = "";
   private lastSequence = -1;
   private routesFor: string | undefined;
+  private routesHidden = "";
   private lastFrame = performance.now();
   private frames = 0;
   private statsAt = performance.now();
@@ -174,13 +265,76 @@ export class TheaterRenderer {
           "#include <clipping_planes_fragment>",
           "#include <clipping_planes_fragment>\nif (dot(vTheaterPosition, vTheaterPosition) > uTheaterRadius * uTheaterRadius) discard;\nif (uHarbourEnabled > 0.5 && vTheaterHeight > 0.0) { vec2 uv = (vTheaterPosition - uHarbourBounds.xy) / uHarbourBounds.zw; if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) && texture2D(uHarbourWater, uv).r > 0.5) discard; }",
         );
+      if (material.userData.terrainRelief) {
+        shader.uniforms.uReliefLightMode = this.themeUniform;
+        shader.uniforms.uReliefDepthMode = this.depthUniform;
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            `#include <common>\nuniform float uReliefLightMode;\nuniform float uReliefDepthMode;\n${SEA_PALETTE_GLSL}`,
+          )
+          .replace(
+            "#include <tonemapping_fragment>",
+            `// Shade from surface orientation rather than lifting the lit
+             // material toward white, which loses relief after tone mapping.
+             // A low northwest light reveals slopes at true vertical scale.
+             vec3 reliefNormal = inverseTransformDirection(normal, viewMatrix);
+             float hillshade = max(0., dot(reliefNormal, normalize(vec3(-.8, .45, .4))));
+             float elevationTint = smoothstep(0., 3000., max(0., vTheaterHeight));
+             float landShade = .24 + .52 * hillshade - .04 * elevationTint;
+             gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(landShade), uReliefLightMode);
+             #include <tonemapping_fragment>`,
+          )
+          .replace(
+            "#include <colorspace_fragment>",
+            `#include <colorspace_fragment>
+             // Finish the seabed with the same display palette as the sea
+             // surface; tone mapping must not brighten only one of them.
+             float seaLight = mix(${SEA_FLAT_LIGHT.toFixed(8)}, hillshade, uReliefDepthMode);
+             vec3 seaColor = seaPalette(seaLight, uReliefLightMode);
+             gl_FragColor.rgb = mix(seaColor, gl_FragColor.rgb, step(0., vTheaterHeight));`,
+          );
+      }
+      const contour = material.userData.terrainContour;
+      if (contour !== undefined) {
+        shader.uniforms.uContourLightMode = this.themeUniform;
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nuniform float uContourLightMode;",
+          )
+          .replace(
+            "#include <logdepthbuf_fragment>",
+            `#include <logdepthbuf_fragment>
+             #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+             gl_FragDepth -= .000002 * uContourLightMode;
+             #endif`,
+          );
+        if (contour === 1 || contour === 3) {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <tonemapping_fragment>",
+            `float contourPixel = max(length(dFdx(vTheaterPosition)), length(dFdy(vTheaterPosition)));
+             float contourFade = 1. - smoothstep(${contour === 1 ? "180., 650." : "900., 2400."}, contourPixel);
+             gl_FragColor.a *= mix(1., contourFade, uContourLightMode);
+             #include <tonemapping_fragment>`,
+          );
+        }
+      }
     };
-    material.customProgramCacheKey = () => "theater-circular-harbour-clip-v2";
+    material.customProgramCacheKey = () =>
+      `theater-circular-harbour-clip-v8-${!!material.userData.terrainRelief}-${material.userData.terrainContour ?? "none"}`;
     return material;
   }
   private options: ViewOptions = DEFAULT_VIEW;
   private threats = new THREE.Group();
+  private friendlyRadarRings = new THREE.Group();
+  private friendlyRadarPlaces?: ReferencePlace[];
+  private friendlyRadarSelection?: ReferencePlace;
+  private friendlyRadarModel: RadarPreview | null = null;
   private threatPlaces?: ReferencePlace[];
+  private threatCatalogue: ThreatCatalogue | null = null;
+  private radarVolume: RadarVolume | null = null;
+  private radarPreview: RadarPreview | null = null;
 
   constructor(
     private host: HTMLElement,
@@ -192,6 +346,8 @@ export class TheaterRenderer {
     private onFollowChange: (following: boolean) => void,
     private onPlaceSelect: (index: number) => void = () => {},
     private onPlaceActivate: (index: number) => void = () => {},
+    private onCellSelect: (cell: GridCell) => void = () => {},
+    private onCloudStatus: (status: string) => void = () => {},
   ) {
     this.emptyHarbourMask.needsUpdate = true;
     this.renderer = new THREE.WebGLRenderer({
@@ -215,6 +371,12 @@ export class TheaterRenderer {
     this.overlay = document.createElement("div");
     this.overlay.className = "scene-labels";
     this.host.appendChild(this.overlay);
+    this.radarRingAnnotations = new RadarRingAnnotations(
+      this.overlay,
+      (e, n) => sampleTerrain(this.terrain, e, n),
+      (m) => this.clipToBoundary(m),
+    );
+    this.scene.add(this.radarRingAnnotations.group);
     this.catalogueLabels = new ReferenceLabels((index) =>
       this.makePlaceLabel(this.world!.scenario.labels![index], index),
     );
@@ -246,6 +408,7 @@ export class TheaterRenderer {
           this.setOptions(this.options);
         },
         (material) => this.clipToBoundary(material),
+        this.overlay,
       );
       this.scene.add(this.seabedContours.group);
     }
@@ -271,6 +434,7 @@ export class TheaterRenderer {
     void this.loadSites();
     this.scene.add(
       this.contours,
+      this.sketch,
       this.routes,
       this.annotations,
       this.selection,
@@ -292,6 +456,9 @@ export class TheaterRenderer {
     this.scene.add(this.coverage);
     this.threats.visible = false;
     this.scene.add(this.threats);
+    this.scene.add(this.friendlyRadarRings);
+    this.missiles.renderOrder = 21;
+    this.scene.add(this.missiles);
     this.camera.position.set(19000, 23000, 28000);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
@@ -320,6 +487,20 @@ export class TheaterRenderer {
       capture: true,
     });
     this.renderer.domElement.addEventListener("pointerup", this.pointerUp);
+    // Every secondary click raises contextmenu: right button, two-finger tap,
+    // and macOS Ctrl-click (which reports button 0). On macOS it fires on
+    // press, elsewhere after release: remember it and act on release.
+    this.renderer.domElement.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (this.secondary === "released" && this.lastUp)
+        this.secondaryClick(this.lastUp);
+      else this.secondary = "pressed";
+    });
+    this.renderer.domElement.addEventListener("pointermove", this.pointerMove);
+    this.renderer.domElement.addEventListener("pointerleave", () => {
+      this.lastPointer = null;
+      this.refreshHover();
+    });
     this.renderer.domElement.addEventListener("dblclick", this.doubleClick);
     this.invalidate();
   }
@@ -401,6 +582,7 @@ export class TheaterRenderer {
             vertexColors: true,
             roughness: 0.93,
             metalness: 0.04,
+            userData: { terrainRelief: true },
           }),
         ),
       );
@@ -410,34 +592,20 @@ export class TheaterRenderer {
         0, 100, 200, 400, 600, 800, -100, -200, -300,
       ]) {
         const points: number[] = [];
-        for (let y = 0; y < res; y++)
-          for (let x = 0; x < res; x++) {
-            const ids = [
-              y * columns + x,
-              y * columns + x + 1,
-              (y + 1) * columns + x + 1,
-              (y + 1) * columns + x,
-            ];
-            if (m.zeroIsNoData && ids.some((i) => elevations[i] === 0))
-              continue;
-            const crosses: number[][] = [];
-            for (let edge = 0; edge < 4; edge++) {
-              const a = ids[edge],
-                b = ids[(edge + 1) % 4],
-                ha = elevations[a],
-                hb = elevations[b];
-              if (ha < level === hb < level) continue;
-              const t = (level - ha) / (hb - ha);
-              crosses.push([
-                positions[a * 3] + (positions[b * 3] - positions[a * 3]) * t,
-                level * RELIEF + 2,
-                positions[a * 3 + 2] +
-                  (positions[b * 3 + 2] - positions[a * 3 + 2]) * t,
-              ]);
-            }
-            for (let i = 0; i + 1 < crosses.length; i += 2)
-              points.push(...crosses[i], ...crosses[i + 1]);
-          }
+        const segments = isoline(
+          elevations,
+          columns,
+          level,
+          m.zeroIsNoData
+            ? (ids) => ids.some((i) => elevations[i] === 0)
+            : undefined,
+        );
+        for (let i = 0; i < segments.length; i += 2)
+          points.push(
+            (segments[i] / res - 0.5) * m.widthMeters,
+            level * RELIEF + 2,
+            (segments[i + 1] / res - 0.5) * m.heightMeters,
+          );
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
         const contour = new THREE.LineSegments(
@@ -449,12 +617,24 @@ export class TheaterRenderer {
               ],
               transparent: true,
               depthWrite: false,
+              userData: {
+                terrainContour: contourBucket(
+                  level,
+                  m.minElevation,
+                  m.maxElevation,
+                ),
+              },
             }),
           ),
         );
         contour.renderOrder = CONTOUR_RENDER_ORDER;
         contour.userData.underwater = level < 0;
         contour.userData.coast = level === 0;
+        contour.userData.contour = contourBucket(
+          level,
+          m.minElevation,
+          m.maxElevation,
+        );
         this.contours.add(contour);
       }
     }
@@ -503,6 +683,32 @@ export class TheaterRenderer {
       this.grid.add(lines);
     }
     this.scene.add(this.grid);
+    this.weatherGrid = new WeatherGrid(
+      this.overlay,
+      this.terrain,
+      gridStep,
+      (material) => this.clipToBoundary(material),
+      RELIEF,
+    );
+    this.grid.add(this.weatherGrid.object);
+    this.weatherLayer = new WeatherLayer(
+      this.weatherGrid,
+      gridStep,
+      radius,
+      (material) => this.clipToBoundary(material),
+    );
+    this.scene.add(this.weatherLayer.object);
+    this.clouds = new CloudLayer(
+      this.terrain.metadata,
+      radius,
+      RELIEF,
+      (status) => {
+        this.onCloudStatus(status);
+        this.invalidate();
+      },
+    );
+    this.scene.add(this.clouds.object);
+    this.weatherGrid.onLoad = () => this.drawWeather(true);
     // Keep the lower rim underneath the actual heightfield, including deeper
     // replacement terrain packs. The 50 m margin is display clearance only.
     const lowestElevation = this.terrain.elevations.reduce(
@@ -524,6 +730,7 @@ export class TheaterRenderer {
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = y;
+      this.boundaryRings.push(ring);
       this.scene.add(ring);
     }
   }
@@ -545,6 +752,7 @@ export class TheaterRenderer {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0.96 },
+        uLightMode: { value: 0 },
         uHasNoData: { value: m.zeroIsNoData ? 1 : 0 },
         uHeight: { value: texture },
         uSize: { value: new THREE.Vector2(m.widthMeters, m.heightMeters) },
@@ -552,10 +760,22 @@ export class TheaterRenderer {
         uHarbourWater: this.harbourUniforms.texture,
         uHarbourBounds: this.harbourUniforms.bounds,
       },
-      vertexShader:
-        "varying vec3 vWorld; void main(){ vec4 world=modelMatrix*vec4(position,1.0); vWorld=world.xyz; gl_Position=projectionMatrix*viewMatrix*world; }",
+      vertexShader: `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        varying vec3 vWorld;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vWorld = world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+          #include <logdepthbuf_vertex>
+        }`,
       fragmentShader: `
+        #include <common>
+        #include <logdepthbuf_pars_fragment>
+        ${SEA_PALETTE_GLSL}
         uniform float uOpacity;
+        uniform float uLightMode;
         uniform float uHasNoData;
         uniform sampler2D uHeight;
         uniform vec2 uSize;
@@ -564,6 +784,7 @@ export class TheaterRenderer {
         uniform vec4 uHarbourBounds;
         varying vec3 vWorld;
         void main() {
+          #include <logdepthbuf_fragment>
           vec2 uv=vec2(vWorld.x/uSize.x+.5,vWorld.z/uSize.y+.5);
           float inside=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
           float elevation=texture2D(uHeight,uv).r;
@@ -577,18 +798,19 @@ export class TheaterRenderer {
           // Mapped water corrects the coarse shoreline, but supplies no depth.
           // One continuous ocean surface avoids a differently shaded crop patch.
           missing=max(missing,harbour);
-          float depth=mix(400.,-elevation,inside);
-          float shade=.12+exp(-max(depth,0.)/40.)*.014;
+          vec3 shade=seaPalette(${SEA_FLAT_LIGHT.toFixed(8)},uLightMode);
           // Unknown depth gets an opaque cartographic water surface. It is not
           // a flat seabed: the heightfield and movement constraints stay empty.
           float cutaway=1.-step(.5,uOpacity);
           float band=(vWorld.x+vWorld.z)/180.;
           float edge=max(fwidth(band),.002);
           float hatch=1.-smoothstep(edge,edge*2.,abs(fract(band)-.5));
-          shade=mix(shade,.18+hatch*.025,missing*cutaway);
+          vec3 unknown=seaPalette(${SEA_FLAT_LIGHT.toFixed(8)},uLightMode);
+          unknown+=vec3(mix(.025,-.045,uLightMode)*hatch);
+          shade=mix(shade,unknown,missing*cutaway);
           float opacity=mix(uOpacity,1.,harbour);
           opacity=mix(opacity,.98,missing*cutaway);
-          gl_FragColor=vec4(vec3(shade),opacity);
+          gl_FragColor=vec4(shade,opacity);
         }`,
     });
     this.water = new THREE.Mesh(
@@ -607,7 +829,10 @@ export class TheaterRenderer {
     this.scene.add(root);
     const label = document.createElement("button");
     label.className = `asset-marker team-${a.team}`;
-    label.style.setProperty("--team", TEAM_COLORS[a.team]);
+    label.style.setProperty(
+      "--team",
+      `var(--team-${a.team}, ${TEAM_COLORS[a.team]})`,
+    );
     label.innerHTML = `<span class="marker-symbol">${unitSymbol(a.type, a.domain, a.team, markerIcons[a.domain])}</span><span class="marker-copy"><span class="marker-name"></span><span class="marker-detail"></span></span>`;
     const text = label.querySelector(".marker-name") as HTMLElement,
       detail = label.querySelector(".marker-detail") as HTMLElement;
@@ -622,6 +847,15 @@ export class TheaterRenderer {
     label.addEventListener("dblclick", (e) => {
       e.stopPropagation();
       this.onActivate(a.id);
+    });
+    label.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.selected && this.selected !== a.id && this.orderHandler)
+        this.orderHandler(
+          { kind: "asset", id: a.id },
+          { x: e.clientX, y: e.clientY },
+        );
     });
     this.overlay.appendChild(label);
     // Stem and trail buffers are updated in place on every world frame.
@@ -640,6 +874,33 @@ export class TheaterRenderer {
     trail.geometry.setDrawRange(0, 0);
     trail.frustumCulled = false;
     this.scene.add(trail);
+    const goal = new THREE.LineSegments(
+      new THREE.BufferGeometry().setAttribute(
+        "position",
+        new THREE.BufferAttribute(new Float32Array(18), 3),
+      ),
+      new THREE.LineBasicMaterial({
+        color: TEAM_COLORS[a.team],
+        transparent: true,
+        opacity: 0.9,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    goal.renderOrder = 6;
+    goal.frustumCulled = false;
+    goal.visible = false;
+    this.scene.add(goal);
+    const goalMarker = document.createElement("div");
+    goalMarker.className = "goal-marker";
+    goalMarker.style.setProperty(
+      "--team",
+      `var(--team-${a.team}, ${TEAM_COLORS[a.team]})`,
+    );
+    goalMarker.style.display = "none";
+    goalMarker.innerHTML =
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>';
+    this.overlay.appendChild(goalMarker);
     return {
       root,
       label,
@@ -649,12 +910,18 @@ export class TheaterRenderer {
       trail,
       trailCount: 0,
       lastTime: -1,
+      goal,
+      goalMarker,
+      goalPoint: null,
     };
   }
 
   setWorld(world: World) {
     this.world = world;
+    this.weatherGrid?.setTime(world.time);
+    this.drawWeather();
     this.catalogueLabels?.setPlaces(world.scenario.labels ?? []);
+    this.updateFriendlyRadarRings(world.scenario.labels ?? []);
     this.updateThreats(world.scenario.labels ?? []);
     this.invalidate();
     if (document.visibilityState !== "visible") return;
@@ -669,6 +936,8 @@ export class TheaterRenderer {
       this.updateFollow(false);
       this.tween = null;
       this.makeAnnotations();
+      this.weatherGrid?.setScenario(world.scenario);
+      this.clouds?.setScenario(world.scenario);
       this.harbourLayer?.dispose();
       this.harbourLayer = undefined;
       this.harbourUniforms.enabled.value = 0;
@@ -687,6 +956,7 @@ export class TheaterRenderer {
     }
     if (world.seq === this.lastSequence) return;
     this.lastSequence = world.seq;
+    this.drawMissiles(world.missiles ?? []);
     const ids = new Set(world.assets.map((a) => a.id));
     for (const [id, v] of this.visuals)
       if (!ids.has(id)) {
@@ -715,6 +985,26 @@ export class TheaterRenderer {
       stem.setXYZ(0, base.x, base.y, base.z);
       stem.setXYZ(1, v.root.position.x, v.root.position.y, v.root.position.z);
       stem.needsUpdate = true;
+      // Overview arrows point to the destination, or the next patrol stop.
+      const end =
+        !a.holding && a.route.length && (!a.loop || a.roadPath?.length)
+          ? a.route[a.loop ? a.waypoint : a.route.length - 1]
+          : null;
+      v.goalPoint = end
+        ? this.toScene([
+            end[0],
+            end[1],
+            a.domain === "air"
+              ? end[2]
+              : Math.max(0, sampleTerrain(this.terrain, end[0], end[1])) + 5,
+          ])
+        : null;
+      if (v.goalPoint) {
+        const g = v.goal.geometry.attributes.position as THREE.BufferAttribute;
+        g.setXYZ(0, v.root.position.x, v.root.position.y, v.root.position.z);
+        g.setXYZ(1, v.goalPoint.x, v.goalPoint.y, v.goalPoint.z);
+        g.needsUpdate = true;
+      }
       if (world.time - v.lastTime >= 1) {
         const trail = v.trail.geometry.attributes
           .position as THREE.BufferAttribute;
@@ -730,10 +1020,24 @@ export class TheaterRenderer {
     }
     this.harbourLayer?.setState(world.harbour);
     // Motion frames keep static_id: routes cannot have changed.
-    if (!world.static_id || world.static_id !== this.routesFor) {
+    // Detection changes which routes a side may see, too.
+    const hidden =
+      this.options.viewSide === "all"
+        ? ""
+        : world.assets
+            .filter((a) => !this.shows(a))
+            .map((a) => a.id)
+            .join();
+    if (
+      !world.static_id ||
+      world.static_id !== this.routesFor ||
+      hidden !== this.routesHidden
+    ) {
       this.routesFor = world.static_id;
+      this.routesHidden = hidden;
       this.rebuildRoutes();
     }
+    this.trimRoadRoutes();
     this.updateSelection();
     this.water.material.uniforms.uTime.value = world.time;
     this.invalidate();
@@ -743,37 +1047,108 @@ export class TheaterRenderer {
     while (this.routes.children.length) disposeObject(this.routes.children[0]);
     if (!this.world) return;
     for (const a of this.world.assets) {
+      const road = a.domain === "ground" && !!a.roadPath?.length;
+      const path = road ? a.roadPath! : a.route;
       if (
-        a.route.length < 2 ||
+        path.length < 2 ||
         (!this.options.routes && a.id !== this.selected) ||
-        !this.options.domains[a.domain]
+        !this.shows(a)
       )
         continue;
-      const p = a.route.map((p) =>
+      const p = path.map((p) =>
         this.toScene([
           p[0],
           p[1],
-          a.domain === "ground"
-            ? sampleTerrain(this.terrain, p[0], p[1]) + 5
-            : p[2] + 3,
+          road
+            ? p[2] + 3
+            : a.domain === "ground"
+              ? sampleTerrain(this.terrain, p[0], p[1]) + 5
+              : p[2] + 3,
         ]),
       );
-      if (a.loop) p.push(p[0]);
-      const route = line(
-        p,
-        TEAM_COLORS[a.team],
-        a.id === this.selected ? 0.72 : 0.15,
+      if (a.loop && !road) p.push(p[0]);
+      // Road lines run destination → unit so trimRoadRoutes can drop the
+      // driven part by shortening the draw count.
+      const drawn = road ? [...p].reverse() : p;
+      // A contrasting casing under the team colour keeps the route readable
+      // over grey streets and building roofs.
+      const selected = a.id === this.selected;
+      const resolution = new THREE.Vector2(
+        this.host.clientWidth,
+        this.host.clientHeight,
       );
-      this.routes.add(route);
+      const casing = wideLine(
+        drawn,
+        this.lightMode ? "#ffffff" : "#000000",
+        selected ? 7 : 5,
+        selected ? 0.85 : road ? 0.6 : 0.35,
+        resolution,
+      );
+      const route = wideLine(
+        drawn,
+        TEAM_COLORS[a.team],
+        selected ? 3.5 : 2,
+        selected ? 1 : road ? 0.85 : 0.45,
+        resolution,
+      );
+      casing.renderOrder = 7;
+      route.renderOrder = 8;
+      for (const part of [casing, route]) {
+        part.userData.road = road;
+        part.userData.assetId = a.id;
+        part.visible = !road || this.roadDetail;
+        this.routes.add(part);
+      }
       if (a.id === this.selected)
-        for (const point of p.slice(0, -1)) {
+        for (const point of road
+          ? a.route.map((p) =>
+              this.toScene([
+                p[0],
+                p[1],
+                Math.max(0, sampleTerrain(this.terrain, p[0], p[1])) + 8,
+              ]),
+            )
+          : p.slice(0, -1)) {
           const marker = new THREE.Mesh(
             new THREE.OctahedronGeometry(35),
-            new THREE.MeshBasicMaterial({ color: TEAM_COLORS[a.team] }),
+            new THREE.MeshBasicMaterial({
+              color: TEAM_COLORS[a.team],
+              depthTest: !road,
+            }),
           );
+          marker.renderOrder = 9;
           marker.position.copy(point);
+          marker.userData.road = road;
+          marker.visible = !road || this.roadDetail;
           this.routes.add(marker);
         }
+    }
+    this.trimRoadRoutes();
+  }
+  /** Hide the already-driven part of each road route. */
+  private trimRoadRoutes() {
+    const assets = new Map(this.world?.assets.map((a) => [a.id, a]));
+    for (const line of this.routes.children) {
+      if (!(line instanceof Line2) || !line.userData.road) continue;
+      const a = assets.get(line.userData.assetId);
+      const unit = this.visuals.get(line.userData.assetId)?.root.position;
+      if (!a?.roadPath || !unit) continue;
+      const n = a.roadPath.length;
+      const cursor = Math.min(Math.max(a.roadCursor ?? 1, 1), n - 1);
+      const end = line.geometry.attributes
+        .instanceEnd as THREE.InterleavedBufferAttribute;
+      // Restore moved endpoints when the cursor advances or a patrol wraps.
+      line.userData.original ??= end.data.array.slice();
+      if (line.userData.cursor !== cursor) {
+        end.data.array.set(line.userData.original);
+        line.userData.cursor = cursor;
+      }
+      // Reversed segment k joins roadPath[cursor] to roadPath[cursor - 1];
+      // end it at the unit instead and draw nothing beyond it.
+      const k = n - 1 - cursor;
+      end.setXYZ(k, unit.x, unit.y + 3, unit.z);
+      end.data.needsUpdate = true;
+      line.geometry.instanceCount = k + 1;
     }
   }
   private makeAnnotations() {
@@ -793,6 +1168,7 @@ export class TheaterRenderer {
       this.placeLabels.push(this.makePlaceLabel(place, index));
     }
     this.hoveredPlace = null;
+    this.focusedPlace = null;
     this.updateSiteHighlight();
   }
   private makePlaceLabel(place: ReferencePlace, index: number) {
@@ -820,6 +1196,15 @@ export class TheaterRenderer {
       event.stopPropagation();
       this.onPlaceSelect(index);
     });
+    el.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.selected && this.orderHandler)
+        this.orderHandler(
+          { kind: "place", index },
+          { x: event.clientX, y: event.clientY },
+        );
+    });
     el.addEventListener("dblclick", (event) => {
       event.stopPropagation();
       this.onPlaceActivate(index);
@@ -831,6 +1216,15 @@ export class TheaterRenderer {
     el.addEventListener("pointerleave", () => {
       if (this.hoveredPlace !== index) return;
       this.hoveredPlace = null;
+      this.updateSiteHighlight();
+    });
+    el.addEventListener("focus", () => {
+      this.focusedPlace = index;
+      this.updateSiteHighlight();
+    });
+    el.addEventListener("blur", () => {
+      if (this.focusedPlace !== index) return;
+      this.focusedPlace = null;
       this.updateSiteHighlight();
     });
     this.overlay.appendChild(el);
@@ -871,9 +1265,82 @@ export class TheaterRenderer {
       // Highlights are optional; labels remain usable without them.
     }
   }
+  /** System types and per-site assignments (threats.json); redraws the rings. */
+  setThreatCatalogue(catalogue: ThreatCatalogue | null) {
+    if (catalogue === this.threatCatalogue) return;
+    this.threatCatalogue = catalogue;
+    const places = this.threatPlaces;
+    this.threatPlaces = undefined;
+    if (places) this.updateThreats(places);
+  }
   setSelectedPlace(index: number | null) {
     this.selectedPlace = index;
     this.updateSiteHighlight();
+    this.updateRadarVolume();
+    if (this.world && this.friendlyRadarRings)
+      this.updateFriendlyRadarRings(this.world.scenario.labels ?? []);
+  }
+  setRadarPreview(preview: RadarPreview | null) {
+    if (preview === this.radarPreview) return;
+    this.radarPreview = preview;
+    this.updateRadarVolume();
+    if (this.world && this.friendlyRadarRings)
+      this.updateFriendlyRadarRings(this.world.scenario.labels ?? []);
+  }
+  /** Selected radar's range envelope; friendly previews retain source uncertainty. */
+  private updateRadarVolume() {
+    if (this.radarVolume) disposeObject(this.radarVolume.group);
+    this.radarVolume = null;
+    const place =
+      this.selectedPlace === null
+        ? undefined
+        : this.world?.scenario.labels?.[this.selectedPlace];
+    const ground = (east: number, north: number) =>
+      sampleTerrain(this.terrain, east, north);
+    const t =
+      place?.kind === "military-site" && affiliation(place) === "hostile"
+        ? threat(
+            place,
+            Math.max(
+              place.position[2],
+              ground(place.position[0], place.position[1]),
+            ),
+            this.threatCatalogue,
+          )
+        : null;
+    const preview = radarPreviewMatches(place, this.radarPreview)
+      ? this.radarPreview
+      : null;
+    if (place && (t?.kind === "radar" || preview)) {
+      const [east, north] = place.position;
+      const range = preview
+        ? radarDrawingRange(preview, this.theaterRadius)
+        : t!.system.range;
+      this.radarVolume = new RadarVolume(
+        east,
+        north,
+        radarFloor(
+          ground,
+          east,
+          north,
+          360,
+          Math.max(1000, Math.ceil(range / 600 / 1000) * 1000),
+          range,
+        ),
+        (material) => this.clipToBoundary(material),
+        this.theaterRadius,
+        preview
+          ? {
+              color: TEAM_COLORS.blue,
+              rotating: preview.rotating,
+              dome: preview.rotating,
+            }
+          : undefined,
+      );
+      this.scene.add(this.radarVolume.group);
+    }
+    this.showRadarRings();
+    this.invalidate();
   }
   private updateSiteHighlight() {
     while (this.siteHighlight.children.length)
@@ -889,6 +1356,7 @@ export class TheaterRenderer {
       el.classList.toggle("site-active", active.has(i)),
     );
     this.catalogueLabels?.setActive(this.hoveredPlace, this.selectedPlace);
+    this.updateRadarRingEmphasis();
     for (const index of active) {
       const place = labels[index];
       const polygons = this.siteOutlines.get(place?.id ?? place?.name ?? "");
@@ -921,38 +1389,110 @@ export class TheaterRenderer {
       ? this.options[siteCategory(p.kind)] !== false
       : this.options.placeLabels !== false;
   }
-  /** Radar horizon and anti-ship missile envelopes around hostile sites. */
+  private updateFriendlyRadarRings(places: ReferencePlace[]) {
+    const place =
+      this.selectedPlace == null ? undefined : places[this.selectedPlace];
+    const model = radarPreviewMatches(place, this.radarPreview)
+      ? this.radarPreview
+      : null;
+    const selected = model ? place : undefined;
+    if (
+      places === this.friendlyRadarPlaces &&
+      selected === this.friendlyRadarSelection &&
+      model === this.friendlyRadarModel
+    )
+      return;
+    this.friendlyRadarPlaces = places;
+    this.friendlyRadarSelection = selected;
+    this.friendlyRadarModel = model;
+    while (this.friendlyRadarRings.children.length)
+      disposeObject(this.friendlyRadarRings.children[0]);
+    const rings = createFriendlyRadarRings(
+      places,
+      (e, n) => sampleTerrain(this.terrain, e, n),
+      (m) => this.clipToBoundary(m),
+      selected && model ? { place: selected, model } : undefined,
+    );
+    if (rings.children.length)
+      this.friendlyRadarRings.add(...[...rings.children]);
+    this.updateRadarRingEmphasis();
+    this.invalidate();
+  }
+  /** Maximum model-range radar rings and anti-ship missile envelopes. */
   private updateThreats(places: ReferencePlace[]) {
     if (places === this.threatPlaces) return;
     this.threatPlaces = places;
     while (this.threats.children.length)
       disposeObject(this.threats.children[0]);
-    const rings = {
-      radar: [] as THREE.Vector3[],
-      missile: [] as THREE.Vector3[],
-    };
+    this.updateRadarVolume();
+    const envelopes = { radar: [] as Envelope[], missile: [] as Envelope[] };
     for (const p of places) {
       if (p.kind !== "military-site" || affiliation(p) !== "hostile") continue;
+      const [east, north] = p.position;
       const t = threat(
         p,
-        Math.max(
-          p.position[2],
-          sampleTerrain(this.terrain, p.position[0], p.position[1]),
-        ),
+        Math.max(p.position[2], sampleTerrain(this.terrain, east, north)),
+        this.threatCatalogue,
       );
       if (!t) continue;
-      const c = this.toScene(p.position);
-      for (let i = 0; i < 96; i++)
-        for (const j of [i, i + 1]) {
-          const a = (j / 96) * Math.PI * 2;
-          rings[t.kind].push(
-            new THREE.Vector3(
-              c.x + Math.cos(a) * t.range,
-              10,
-              c.z + Math.sin(a) * t.range,
-            ),
-          );
+      // Radar rings match the dome's outer horizontal extent. Terrain and
+      // horizon masking remain in its floor, not in the range boundary.
+      const ranges = new Array(t.kind === "radar" ? 180 : 96).fill(
+        t.kind === "radar" ? t.system.range : t.range,
+      );
+      envelopes[t.kind].push({ east, north, ranges });
+    }
+    // Avoid duplicate catalogue circles; every radar keeps its full boundary.
+    // Missile arcs inside another missile ring retain their existing fading.
+    const rings = {
+      radar: { edge: [] as THREE.Vector3[], covered: [] as THREE.Vector3[] },
+      missile: { edge: [] as THREE.Vector3[], covered: [] as THREE.Vector3[] },
+    };
+    for (const kind of ["radar", "missile"] as const) {
+      const kept: Envelope[] = [];
+      for (const site of envelopes[kind])
+        if (
+          !kept.some(
+            (o) =>
+              Math.hypot(o.east - site.east, o.north - site.north) < 1000 &&
+              o.ranges[0] === site.ranges[0],
+          )
+        )
+          kept.push(site);
+      for (const group of kept.map((s) => [s])) {
+        const outline: number[] = [];
+        {
+          const { east, north, ranges } = group[0];
+          for (let i = 0; i < ranges.length; i++)
+            for (const j of [i, (i + 1) % ranges.length]) {
+              const a = (j / ranges.length) * Math.PI * 2;
+              outline.push(
+                east + Math.cos(a) * ranges[j],
+                north + Math.sin(a) * ranges[j],
+              );
+            }
         }
+        const split =
+          kind === "radar"
+            ? { edge: outline, covered: [] }
+            : splitCovered(
+                outline,
+                kept.filter((o) => !group.includes(o)),
+              );
+        // Keep radar boundaries over land as well as sea, draped over terrain.
+        for (const part of ["edge", "covered"] as const)
+          for (let i = 0; i + 3 < split[part].length; i += 4) {
+            const [e0, n0, e1, n1] = split[part].slice(i, i + 4);
+            const height = (e: number, n: number) =>
+              kind === "radar"
+                ? Math.max(0, sampleTerrain(this.terrain, e, n)) + 25
+                : 10;
+            rings[kind][part].push(
+              new THREE.Vector3(e0, height(e0, n0), -n0),
+              new THREE.Vector3(e1, height(e1, n1), -n1),
+            );
+          }
+      }
     }
     const segments = (
       points: THREE.Vector3[],
@@ -967,30 +1507,143 @@ export class TheaterRenderer {
       this.threats.add(lines);
     };
     const style = { color: "#e2523f", transparent: true, depthTest: false };
-    segments(
-      rings.radar,
-      new THREE.LineBasicMaterial({ ...style, opacity: 0.28 }),
-    );
-    segments(
-      rings.missile,
+    const dashed = (opacity: number) =>
       new THREE.LineDashedMaterial({
         ...style,
-        opacity: 0.6,
+        opacity,
         dashSize: 3000,
         gapSize: 2500,
-      }),
-    );
+      });
+    for (const [points, material] of [
+      [
+        rings.radar.edge,
+        new THREE.LineBasicMaterial({ ...style, opacity: 0.32 }),
+      ],
+      [
+        rings.radar.covered,
+        new THREE.LineBasicMaterial({ ...style, opacity: 0.07 }),
+      ],
+      [rings.missile.edge, dashed(0.6)],
+      [rings.missile.covered, dashed(0.15)],
+    ] as const)
+      segments(points, this.clipToBoundary(material));
+    this.showRadarRings();
+    this.updateRadarRingEmphasis();
     this.invalidate();
   }
+  private updateRadarRingEmphasis() {
+    if (!this.radarRingAnnotations) return;
+    const places = this.world?.scenario.labels ?? [];
+    const ground = (e: number, n: number) => sampleTerrain(this.terrain, e, n);
+    let info = null;
+    for (const index of [
+      this.hoveredPlace,
+      this.focusedPlace,
+      this.selectedPlace,
+    ]) {
+      if (index == null) continue;
+      const candidate = radarRingInfo(
+        places[index],
+        index,
+        ground,
+        this.threatCatalogue,
+        index === this.selectedPlace ? this.radarPreview : null,
+      );
+      if (!candidate) continue;
+      if (
+        candidate.side === "friend"
+          ? this.options.friendlyRadarRings === false
+          : !this.options.threats
+      )
+        continue;
+      info = candidate;
+      break;
+    }
+    this.radarRingAnnotations.setFocus(info, [
+      this.friendlyRadarRings,
+      this.threats,
+    ]);
+  }
+  /** A hostile dome replaces its planning context; friendly previews retain it. */
+  private showRadarRings() {
+    const selected =
+      this.selectedPlace === null
+        ? undefined
+        : this.world?.scenario.labels?.[this.selectedPlace];
+    const replaces =
+      !!this.radarVolume && !!selected && affiliation(selected) === "hostile";
+    for (const ring of this.threats.children) ring.visible = !replaces;
+  }
+  /** Weather overlay for the current sim time; `force` after a layer or data change. */
+  private drawWeather(force = false) {
+    const layer = this.weatherLayer,
+      clouds = this.clouds;
+    if (!layer || !clouds) return;
+    if (force) {
+      layer.show(null);
+      clouds.show(false);
+    }
+    // Clouds use locally imported satellite observations at the scenario UTC.
+    const cloudy = this.options.weather === "cloud";
+    const flatChanged = layer.show(cloudy ? null : this.options.weather);
+    const changed = clouds.show(cloudy) || flatChanged;
+    const time = this.world?.time ?? 0;
+    const redrawn = [layer.update(time), clouds.update(time)].some(Boolean);
+    if (redrawn || changed) this.invalidate();
+  }
+  setTheme(theme: "light" | "dark") {
+    const light = theme === "light";
+    this.lightMode = light;
+    this.themeUniform.value = light ? 1 : 0;
+    this.renderer.setClearColor(light ? "#e8e8e5" : "#000000");
+    this.water.material.uniforms.uLightMode.value = light ? 1 : 0;
+    (this.selectionRing.material as THREE.MeshBasicMaterial).color.set(
+      light ? "#262626" : "#d8eae2",
+    );
+    this.detailedTerrain?.setTheme(light);
+    this.mapStructures?.setTheme(light);
+    this.seabedContours?.setTheme(light);
+    const styles = light ? LIGHT_CONTOUR_STYLES : CONTOUR_STYLES;
+    for (const child of this.contours.children) {
+      const material = (child as THREE.LineSegments)
+        .material as THREE.LineBasicMaterial;
+      const style = styles[child.userData.contour];
+      material.color.set(style.color);
+      material.opacity = style.opacity;
+    }
+    this.boundaryRings.forEach((ring, index) => {
+      const material = ring.material as THREE.MeshBasicMaterial;
+      ring.visible = !light || index === 0;
+      material.color.set(light ? "#92928c" : index ? "#74c9a0" : "#dedede");
+      material.opacity = light ? 0.55 : 1;
+      material.transparent = light;
+      material.needsUpdate = true;
+    });
+    // Only the two base graticule materials change; weather cells keep their scale.
+    for (const [index, child] of this.grid.children.slice(0, 2).entries()) {
+      const material = (child as THREE.LineSegments)
+        .material as THREE.LineBasicMaterial;
+      material.color.set(light ? "#444444" : index ? "#b5b5b5" : "#747474");
+      material.opacity = light ? (index ? 0.1 : 0.035) : index ? 0.28 : 0.16;
+    }
+    if (this.world) this.rebuildRoutes(); // route casing follows the theme
+    this.invalidate();
+  }
+
   setOptions(options: ViewOptions) {
     this.options = options;
+    if (this.depthUniform) this.depthUniform.value = options.bathymetry ? 1 : 0;
+    this.refreshHover();
+    this.drawWeather();
     this.threats.visible = options.threats;
+    this.friendlyRadarRings.visible = options.friendlyRadarRings !== false;
+    this.updateRadarRingEmphasis();
     this.mapStructures?.setVisible(options.structures !== false);
     this.detailedTerrain?.setOptions(options.contours, options.bathymetry);
     this.seabedContours?.setOptions(options.contours, options.bathymetry);
     this.grid.visible = options.grid;
     this.water.material.uniforms.uOpacity.value = options.bathymetry
-      ? 0.12
+      ? 0.06
       : 0.96;
     for (const c of this.contours.children)
       c.visible =
@@ -1001,11 +1654,17 @@ export class TheaterRenderer {
     this.updateSelection();
     this.invalidate();
   }
+  /** Domain filter and the chosen side's detection picture. */
+  private shows(a: Asset) {
+    return (
+      this.options.domains[a.domain] && visibleTo(a, this.options.viewSide)
+    );
+  }
   private updateSelection() {
     const asset = this.world?.assets.find((a) => a.id === this.selected);
-    this.selection.visible = !!asset && this.options.domains[asset.domain];
+    this.selection.visible = !!asset && this.shows(asset);
     this.coverage.visible =
-      !!asset && this.options.coverage && this.options.domains[asset.domain];
+      !!asset && this.options.coverage && this.shows(asset);
     if (!asset) return;
     const p = this.toScene(asset.position);
     this.selection.position.copy(p);
@@ -1222,14 +1881,22 @@ export class TheaterRenderer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.routes.traverse((o) => {
+      if (o instanceof Line2) o.material.resolution.set(w, h);
+    });
     this.cameraWasMoving = true;
     this.invalidate();
   }
   private project(p: THREE.Vector3) {
     const v = p.clone().project(this.camera);
+    // DOM symbols stay on physical pixels in day mode, avoiding a second
+    // interpolation of thin SVG strokes at fractional CSS translations.
+    const ratio = globalThis.devicePixelRatio || 1;
+    const pixel = (value: number) =>
+      this.lightMode ? Math.round(value * ratio) / ratio : value;
     return {
-      x: (v.x * 0.5 + 0.5) * this.host.clientWidth,
-      y: (-0.5 * v.y + 0.5) * this.host.clientHeight,
+      x: pixel((v.x * 0.5 + 0.5) * this.host.clientWidth),
+      y: pixel((-0.5 * v.y + 0.5) * this.host.clientHeight),
       visible:
         v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25,
     };
@@ -1282,11 +1949,39 @@ export class TheaterRenderer {
     // WebGLRenderer refreshes these matrices later, after marker projection;
     // waiting for it leaves labels using an earlier orbit/pan/anchor position.
     this.camera.updateMatrixWorld();
+    const metresPerPixel =
+      (2 *
+        this.camera.position.distanceTo(this.controls.target) *
+        Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) /
+      Math.max(1, this.host.clientHeight);
+    this.roadDetail = roadDetailAtScale(metresPerPixel, this.roadDetail);
+    for (const route of this.routes.children)
+      if (route.userData.road) route.visible = this.roadDetail;
     for (const a of this.world?.assets ?? []) {
       const v = this.visuals.get(a.id);
       if (!v) continue;
-      const visible = this.options.domains[a.domain];
+      // Vehicles aboard a transport are drawn by the transport.
+      const visible = this.shows(a) && a.status !== "embarked";
       v.root.visible = visible;
+      const road = a.domain === "ground" && !!a.roadPath?.length;
+      v.goal.visible = visible && !!v.goalPoint && !(road && this.roadDetail);
+      if (v.goalPoint) {
+        const positions = v.goal.geometry.attributes
+          .position as THREE.BufferAttribute;
+        positions.array.set(
+          destinationArrowPositions(
+            v.root.position.toArray(),
+            v.goalPoint.toArray(),
+            metresPerPixel,
+          ),
+        );
+        positions.needsUpdate = true;
+      }
+      const goal = v.goalPoint && visible ? this.project(v.goalPoint) : null;
+      v.goalMarker.style.display = goal?.visible ? "" : "none";
+      if (goal?.visible)
+        v.goalMarker.style.transform = `translate(${goal.x}px,${goal.y}px)`;
+      v.goalMarker.classList.toggle("selected", a.id === this.selected);
       v.stem.visible = visible;
       v.trail.visible = visible;
       const screen = this.project(v.root.position);
@@ -1332,6 +2027,12 @@ export class TheaterRenderer {
       this.selectedPlace,
       occupied,
     );
+    this.radarRingAnnotations?.update(
+      (p) => this.project(p),
+      this.host.clientWidth,
+      this.host.clientHeight,
+      this.theaterRadius,
+    );
     this.updateSelection();
     const moving = navigating || zooming || orbiting || !!this.tween;
     this.detailedTerrain?.update(
@@ -1352,6 +2053,13 @@ export class TheaterRenderer {
       this.host.clientHeight,
     );
     this.cameraWasMoving = moving;
+    // A selected radar's sweep keeps the loop drawing; `moving` stays camera-only.
+    const sweeping =
+      !!this.radarVolume &&
+      this.radarVolume.rotating &&
+      this.options.radarSweep !== false &&
+      document.visibilityState === "visible";
+    this.radarVolume?.update(now / 1000, sweeping);
     this.renderer.render(this.scene, this.camera);
     this.frames++;
     if (now - this.statsAt > 1000) {
@@ -1360,13 +2068,17 @@ export class TheaterRenderer {
       this.statsAt = now;
     }
     this.lastFrame = now;
-    return moving;
+    return moving || sweeping;
   }
   private pointerDown = (e: PointerEvent) => {
     this.beginPointerGesture(e);
+    this.startWaypointDrag(e);
   };
+  private secondary: "none" | "pressed" | "released" = "none";
+  private lastUp: PointerEvent | null = null;
   private beginPointerGesture(e: PointerEvent) {
     this.down = { x: e.clientX, y: e.clientY };
+    this.secondary = "none";
     // Orbit and zoom retain the asset pivot; deliberate panning releases it.
     if (
       e.button === 1 ||
@@ -1393,14 +2105,280 @@ export class TheaterRenderer {
     }
     return id;
   }
-  private pointerUp = (e: PointerEvent) => {
+  private pointerRay(e: MouseEvent) {
+    const b = this.renderer.domElement.getBoundingClientRect();
+    this.raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((e.clientX - b.left) / b.width) * 2 - 1,
+        -((e.clientY - b.top) / b.height) * 2 + 1,
+      ),
+      this.camera,
+    );
+    return this.raycaster.ray;
+  }
+  /** Map-grid square under the pointer, when the grid is shown. */
+  private cellKey(e: MouseEvent) {
+    if (!this.weatherGrid || !this.options.grid) return null;
+    return this.weatherGrid.keyAt(this.pointerRay(e), this.theaterRadius);
+  }
+  /** Right-click with an asset selected: an order at a point, place or asset. */
+  private orderHandler: OrderHandler | null = null;
+  setOrderHandler(handler: OrderHandler | null) {
+    this.orderHandler = handler;
+  }
+  /** Armed by a move order: the next left click on the map gives [east, north]. */
+  private moveTarget: ((east: number, north: number) => void) | null = null;
+  setMoveTarget(pick: ((east: number, north: number) => void) | null) {
+    this.moveTarget = pick;
+    this.renderer.domElement.style.cursor = pick ? "crosshair" : "";
+  }
+  // Grid-square hover highlight, not while dragging or over an asset marker;
+  // its weather tooltip only while square inspection is switched on.
+  private lastPointer: PointerEvent | null = null;
+  private refreshHover() {
+    const e = this.lastPointer;
+    if (!this.weatherGrid) return;
+    const key = e && !e.buttons && !this.pick(e) ? this.cellKey(e) : null;
+    const b = this.renderer.domElement.getBoundingClientRect();
     if (
+      this.weatherGrid.hover(
+        key,
+        (e?.clientX ?? 0) - b.left,
+        (e?.clientY ?? 0) - b.top,
+        this.options.gridInspect,
+      )
+    )
+      this.invalidate();
+  }
+  private pointerMove = (e: PointerEvent) => {
+    this.lastPointer = e;
+    if (this.dragging) return this.moveWaypoint(e);
+    this.refreshHover();
+    if (this.hoverPoint) {
+      const p = this.surfacePoint(e);
+      if (p) this.hoverPoint(p[0], p[1]);
+    }
+  };
+  // Left click selects an asset, else a grid square; right click clears.
+  private pointerUp = (e: PointerEvent) => {
+    if (this.dragging) return this.dropWaypoint(e);
+    const pressed = this.secondary === "pressed";
+    this.secondary = "none";
+    if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5)
+      return;
+    if (pressed) return this.secondaryClick(e);
+    // Right button with contextmenu still to come (Windows, Linux).
+    if (e.button === 2) {
+      this.secondary = "released";
+      this.lastUp = e;
+      return;
+    }
+    if (e.button !== 0) return;
+    if (this.moveTarget) {
+      const p = this.weatherGrid?.pointAt(
+        this.pointerRay(e),
+        this.theaterRadius,
+      );
+      if (!p) return;
+      const pick = this.moveTarget;
+      this.setMoveTarget(null);
+      return pick(p.x, -p.z);
+    }
+    const id = this.pick(e);
+    const key = id ? null : this.cellKey(e);
+    if (key) this.onCellSelect(this.weatherGrid!.cell(key));
+    else this.onSelect(id ?? null);
+  };
+  /** Right-click: an order for the selected asset, else clear the selection. */
+  private secondaryClick(e: MouseEvent) {
+    this.secondary = "none";
+    if (this.moveTarget) return this.setMoveTarget(null);
+    // The handler is set only while a unit or a task group is selected.
+    if (!this.orderHandler) return this.onSelect(null);
+    const at = { x: e.clientX, y: e.clientY };
+    const id = this.pick(e);
+    if (id && id !== this.selected)
+      return this.orderHandler({ kind: "asset", id }, at);
+    const p = this.weatherGrid?.pointAt(this.pointerRay(e), this.theaterRadius);
+    if (p) this.orderHandler({ kind: "point", east: p.x, north: -p.z }, at);
+  }
+  /** [east, north] of the terrain or sea under the pointer. */
+  private surfacePoint(e: MouseEvent): [number, number] | null {
+    const p = this.weatherGrid?.pointAt(this.pointerRay(e), this.theaterRadius);
+    return p ? [p.x, -p.z] : null;
+  }
+  /** Called with the map point under the pointer while set (ruler, drafts). */
+  private hoverPoint: ((east: number, north: number) => void) | null = null;
+  setHoverPoint(pick: ((east: number, north: number) => void) | null) {
+    this.hoverPoint = pick;
+  }
+  /**
+   * A polyline draped just above the terrain or sea, with dots at the given
+   * points; drawn over everything. Null clears it.
+   */
+  private drawMissiles(missiles: Missile[]) {
+    const color = new THREE.Color();
+    const positions: number[] = [],
+      colors: number[] = [];
+    for (const m of missiles) {
+      positions.push(...this.toScene(m.position).toArray());
+      color.set(TEAM_COLORS[m.team] ?? "#ffffff");
+      colors.push(color.r, color.g, color.b);
+    }
+    const g = this.missiles.geometry;
+    g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    g.computeBoundingSphere();
+  }
+  setSketch(
+    points: [number, number][] | null,
+    color = "#ffffff",
+    dots = points?.length ?? 0,
+  ) {
+    while (this.sketch.children.length) disposeObject(this.sketch.children[0]);
+    if (points?.length) {
+      const lift = (e: number, n: number) =>
+        this.toScene([
+          e,
+          n,
+          Math.max(0, sampleTerrain(this.terrain, e, n)) + 60,
+        ]);
+      // Sample long legs so the line follows the ground between points.
+      const path: THREE.Vector3[] = [];
+      points.forEach(([e, n], i) => {
+        const prev = points[i - 1];
+        const steps = prev
+          ? Math.min(64, Math.ceil(Math.hypot(e - prev[0], n - prev[1]) / 2000))
+          : 1;
+        for (let k = prev ? 1 : 0; k <= steps; k++) {
+          const f = prev ? k / steps : 1;
+          path.push(
+            lift(
+              prev ? prev[0] + (e - prev[0]) * f : e,
+              prev ? prev[1] + (n - prev[1]) * f : n,
+            ),
+          );
+        }
+      });
+      const overlay = { transparent: true, depthTest: false, color };
+      const route = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(path),
+        new THREE.LineBasicMaterial({ ...overlay, opacity: 0.95 }),
+      );
+      const marks = new THREE.Points(
+        new THREE.BufferGeometry().setFromPoints(
+          points.slice(0, dots).map(([e, n]) => lift(e, n)),
+        ),
+        new THREE.PointsMaterial({
+          ...overlay,
+          size: 8,
+          sizeAttenuation: false,
+        }),
+      );
+      route.renderOrder = marks.renderOrder = 20;
+      this.sketch.add(route, marks);
+    }
+    this.invalidate();
+  }
+  /** While set, the selected unit's waypoints can be dragged on the map. */
+  private waypointDrag:
+    ((index: number, east: number, north: number) => void) | null = null;
+  private dragging: { index: number; route: [number, number][] } | null = null;
+  setWaypointDrag(
+    drop: ((index: number, east: number, north: number) => void) | null,
+  ) {
+    this.waypointDrag = drop;
+  }
+  private startWaypointDrag(e: PointerEvent) {
+    const a = this.world?.assets.find((x) => x.id === this.selected);
+    if (
+      !this.waypointDrag ||
+      !a?.route.length ||
       e.button !== 0 ||
-      Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 5
+      e.shiftKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      !this.shows(a)
     )
       return;
-    this.onSelect(this.pick(e) ?? null);
-  };
+    const b = this.renderer.domElement.getBoundingClientRect();
+    let best = 12,
+      index = -1;
+    a.route.forEach((p, i) => {
+      const s = this.project(
+        this.toScene([
+          p[0],
+          p[1],
+          a.domain === "ground"
+            ? sampleTerrain(this.terrain, p[0], p[1])
+            : p[2],
+        ]),
+      );
+      const d = Math.hypot(
+        s.x - (e.clientX - b.left),
+        s.y - (e.clientY - b.top),
+      );
+      if (s.visible && d < best) [best, index] = [d, i];
+    });
+    if (index < 0) return;
+    // Keep the camera still: OrbitControls listens on the same element.
+    e.stopImmediatePropagation();
+    this.controls.enabled = false;
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    this.dragging = {
+      index,
+      route: a.route.map((p) => [p[0], p[1]] as [number, number]),
+    };
+  }
+  private moveWaypoint(e: PointerEvent) {
+    const p = this.surfacePoint(e);
+    if (!p || !this.dragging) return;
+    this.dragging.route[this.dragging.index] = p;
+    const a = this.world?.assets.find((x) => x.id === this.selected);
+    this.setSketch(
+      a?.loop
+        ? [...this.dragging.route, this.dragging.route[0]]
+        : this.dragging.route,
+      a ? TEAM_COLORS[a.team] : "#ffffff",
+      this.dragging.route.length,
+    );
+  }
+  private dropWaypoint(e: PointerEvent) {
+    const { index, route } = this.dragging!;
+    this.dragging = null;
+    this.controls.enabled = true;
+    this.renderer.domElement.releasePointerCapture(e.pointerId);
+    this.setSketch(null);
+    if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 3)
+      this.waypointDrag?.(index, route[index][0], route[index][1]);
+  }
+  /** A grid square's weather at the current sim time. */
+  gridCell(key: string) {
+    return this.weatherGrid?.cell(key) ?? null;
+  }
+  /**
+   * Compass bearing of screen-up, degrees clockwise from north. Sums the view
+   * direction and the camera's up vector on the ground plane so it stays
+   * defined both looking straight down and looking at the horizon.
+   */
+  heading() {
+    const f = this.controls.target
+      .clone()
+      .sub(this.camera.position)
+      .normalize();
+    const u = new THREE.Vector3(0, 1, 0).applyQuaternion(
+      this.camera.quaternion,
+    );
+    const east = f.x + u.x,
+      north = -(f.z + u.z);
+    return (THREE.MathUtils.radToDeg(Math.atan2(east, north)) + 360) % 360;
+  }
+  gridKeyAt(latitude: number, longitude: number) {
+    return this.weatherGrid?.keyAtGeographic(latitude, longitude) ?? null;
+  }
+  setSelectedCell(key: string | null) {
+    if (this.weatherGrid?.select(key)) this.invalidate();
+  }
   private doubleClick = (e: MouseEvent) => {
     const id = this.pick(e);
     if (id) {
@@ -1411,6 +2389,8 @@ export class TheaterRenderer {
     disposeObject(v.root);
     disposeObject(v.stem);
     disposeObject(v.trail);
+    disposeObject(v.goal);
+    v.goalMarker.remove();
     v.label.remove();
   }
   dispose() {
@@ -1425,7 +2405,11 @@ export class TheaterRenderer {
     this.mapStructures?.dispose();
     this.harbourLayer?.dispose();
     this.seabedContours?.dispose();
+    this.weatherGrid?.dispose();
+    this.weatherLayer?.dispose();
+    this.clouds?.dispose();
     this.catalogueLabels?.dispose();
+    this.radarRingAnnotations?.dispose();
     this.emptyHarbourMask.dispose();
     for (const v of this.visuals.values()) this.removeVisual(v);
     this.visuals.clear();

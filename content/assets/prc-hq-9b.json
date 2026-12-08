@@ -1,0 +1,29 @@
+{
+  "id": "prc-hq-9b",
+  "name": "HQ-9B air-defence battery",
+  "operator": "PRC",
+  "domain": "ground",
+  "maxSpeed": 16.7,
+  "cruiseSpeed": 11.1,
+  "acceleration": 1,
+  "turnRate": 25,
+  "clearance": 1,
+  "endurance": 86400,
+  "dimensions": [
+    12,
+    3,
+    4
+  ],
+  "sensorRange": 200000,
+  "weapons": [
+    {
+      "name": "HQ-9B",
+      "kind": "sam",
+      "range": 250000,
+      "speed": 1400,
+      "pk": 0.7,
+      "rounds": 8
+    }
+  ],
+  "description": "Long-range surface-to-air battery. HT-233 engagement radar; HQ-9B reported to about 250 km. Shown capped at 200 km."
+}

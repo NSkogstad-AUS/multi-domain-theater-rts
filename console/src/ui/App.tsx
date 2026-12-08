@@ -10,21 +10,15 @@ import {
   Download,
   Eye,
   FileUp,
-  FolderOpen,
   Grid2X2,
   Layers,
-  Maximize2,
-  Minus,
   Mountain,
   Pause,
   Play,
   Plus,
   RefreshCw,
-  RotateCcw,
   Route,
   Search,
-  Settings2,
-  SkipForward,
   Target,
   X,
   Plane,
@@ -32,25 +26,66 @@ import {
   Shield,
   Radar,
   Users,
-  Fullscreen,
-  PanelsTopLeft,
+  RotateCw,
+  Wind,
+  Waves,
+  Cloud,
+  Droplets,
+  Thermometer,
+  SquareDashedMousePointer,
+  Ruler,
+  Sun,
+  Moon,
 } from "lucide-react";
+import { WEATHER_LAYERS } from "../scene/WeatherLayer";
+import type { WeatherLayerId } from "../simulation/types";
+
+const WEATHER_BUTTONS: [WeatherLayerId, typeof Wind][] = [
+  ["wind", Wind],
+  ["current", Droplets],
+  ["waves", Waves],
+  ["cloud", Cloud],
+  ["sst", Thermometer],
+];
 import { SceneView } from "../scene/SceneView";
 import { TheaterRenderer, RELIEF } from "../scene/TheaterRenderer";
+import { orderChoices, type Choice } from "../simulation/orders";
+import { OrderMenu } from "./OrderMenu";
 import {
   DOMAINS,
   DOMAIN_NAMES,
   formatTime,
   TEAM_COLORS,
+  visibleTo,
 } from "../simulation/types";
 import type { Domain, Scenario, ViewOptions } from "../simulation/types";
 import { useTerrain, useWorld } from "../simulation/useWorld";
-import { useRegionalPlaces } from "../simulation/useRegionalPlaces";
+import {
+  useRegionalPlaces,
+  useThreatCatalogue,
+} from "../simulation/useRegionalPlaces";
 import { mergeRegionalPlaces } from "../simulation/RegionalPlaces";
 import { DomainIcon, UnitIcon } from "./DomainIcon";
 import { AssetInspector } from "./AssetInspector";
 import { PlaceInspector } from "./PlaceInspector";
+import { RadarModelCatalogue } from "./RadarModelCatalogue";
+import { radarPreviewFor } from "../simulation/RadarVisuals";
+import {
+  matchesReference,
+  radarModelGroups,
+  radarModelSummary,
+} from "../simulation/RadarReferences";
+import { threat } from "../scene/MilSymbol";
+import { sampleTerrain } from "../simulation/types";
+import { affiliation } from "../simulation/RegionalPlaces";
+import { CellInspector } from "./CellInspector";
+import type { GridCell } from "../scene/WeatherGrid";
 import { AddAsset } from "./AddAsset";
+import { MapCompass } from "./MapCompass";
+import { MapTools, type MapTool } from "./MapTools";
+import { GroupInspector, TaskGroups } from "./GroupInspector";
+import { useTheme } from "./useTheme";
+import { formationRoutes, groupsOf } from "../simulation/groups";
 import {
   adjacentAsset,
   DEFAULT_VIEW,
@@ -62,11 +97,13 @@ import {
 } from "./interactions";
 
 export function App() {
+  const { theme, toggleTheme } = useTheme();
   const { world, connected, stale, error, setError, command } = useWorld();
   const { terrain, error: terrainError } = useTerrain(world?.terrain);
   const { places: regionalPlaces, error: placesError } = useRegionalPlaces(
     world?.terrain.id,
   );
+  const threatCatalogue = useThreatCatalogue(world?.terrain.id);
   // Keep the display catalogue out of protocol snapshots and exported scenarios.
   // Reference points are static for a run; telemetry updates do not rebuild this index.
   const places = useMemo(
@@ -82,36 +119,50 @@ export function App() {
   );
   const [selected, setSelected] = useState<string | null>(null),
     [query, setQuery] = useState("");
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null),
+    [tool, setTool] = useState<MapTool | null>(null);
   const [selectedPlace, setSelectedPlace] = useState<number | null>(null);
+  const [radarModelId, setRadarModelId] = useState<string | null>(null);
+  const [radarPreviewShown, setRadarPreviewShown] = useState(true);
+  /** Replay position while the scrubber is held; sent as a seek on release. */
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [pickedCell, setCell] = useState<GridCell | null>(null);
+  const [cloudStatus, setCloudStatus] = useState(
+    "Loading satellite cloud observations…",
+  );
   const place = selectedPlace === null ? null : (places[selectedPlace] ?? null);
+  const radarPreview = radarPreviewFor(place, radarModelId);
   const [filter, setFilter] = useState<Domain | "all">("all");
   const [options, setOptions] = useState<ViewOptions>(() => readViewOptions());
-  const [mapOnly, setMapOnly] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false),
     [libraryOpen, setLibraryOpen] = useState(false),
     [adding, setAdding] = useState(false),
     [helpOpen, setHelpOpen] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
+  const [rosterTab, setRosterTab] = useState<"assets" | "places">("assets");
   const [searchRequested, setSearchRequested] = useState(false);
-  const [fps, setFps] = useState(0),
-    [following, setFollowing] = useState(false),
+  const [following, setFollowing] = useState(false),
     [eventsOpen, setEventsOpen] = useState(false),
     [sceneError, setSceneError] = useState("");
   const renderer = useRef<TheaterRenderer | null>(null),
     file = useRef<HTMLInputElement>(null),
     searchInput = useRef<HTMLInputElement>(null);
+  const lastInspector = useRef<React.ReactNode>(null);
   const shortcutHandler = useRef<(event: KeyboardEvent) => void>(() => {});
   const asset = world?.assets.find((a) => a.id === selected) ?? null;
-  const cameraScope = world?.scenario.harbour ? "harbour" : "theater";
+  const groups = useMemo(() => groupsOf(world?.assets ?? []), [world]);
+  const groupMembers = (selectedGroup && groups.get(selectedGroup)) || [];
+  // Re-read each render so the inspector follows the sim clock.
+  const cell =
+    pickedCell && (renderer.current?.gridCell(pickedCell.key) ?? pickedCell);
   const enabled = connected && !stale && !!world && !world.replay;
   const onReady = useCallback((instance: TheaterRenderer | null) => {
     renderer.current = instance;
   }, []);
-  const onStats = useCallback((n: number) => {
-    setFps(n);
-  }, []);
   const onSelect = (id: string | null) => {
+    setSelectedGroup(null);
     setSelectedPlace(null);
+    setCell(null);
     setSelected(id);
     setAdding(false);
     renderer.current?.setSelected(id, true);
@@ -134,6 +185,10 @@ export function App() {
   };
   const selectPlace = (index: number) => {
     onSelect(null);
+    if (index !== selectedPlace) {
+      setRadarModelId(places[index]?.radar?.models[0]?.id ?? null);
+      setRadarPreviewShown(true);
+    }
     setSelectedPlace(index);
   };
   const focusPlace = (index: number) => {
@@ -143,15 +198,38 @@ export function App() {
     renderer.current?.focusPlace(point.position);
     renderer.current?.focusMap();
   };
+  const selectCell = (next: GridCell) => {
+    onSelect(null);
+    setCell(next);
+  };
   const clearSelection = () => {
+    setSelectedGroup(null);
     setSelectedPlace(null);
+    setCell(null);
     setSelected(null);
     renderer.current?.setSelected(null, true);
     setFollowing(false);
   };
+  const selectGroup = (name: string) => {
+    clearSelection();
+    setAdding(false);
+    setSelectedGroup(name);
+  };
   const focus = () => {
-    if (selectedPlace !== null) focusPlace(selectedPlace);
+    if (groupMembers.length) {
+      const n = groupMembers.length;
+      renderer.current?.focusPlace([
+        groupMembers.reduce((s, m) => s + m.position[0], 0) / n,
+        groupMembers.reduce((s, m) => s + m.position[1], 0) / n,
+        0,
+      ]);
+      renderer.current?.focusMap();
+    } else if (selectedPlace !== null) focusPlace(selectedPlace);
     else if (asset) focusAsset(asset.id);
+    else if (cell) {
+      renderer.current?.focusPlace(cell.center);
+      renderer.current?.focusMap();
+    }
   };
   const toggleFollow = () => {
     if (!asset && !place) return;
@@ -162,9 +240,15 @@ export function App() {
     renderer.current?.centerTheater();
     renderer.current?.focusMap();
   };
+  const startAdding = () => {
+    clearSelection();
+    setLibraryOpen(false);
+    setAdding(true);
+  };
   const openSearch = () => {
     setLibraryOpen(false);
     setRosterOpen(true);
+    setRosterTab("assets");
     setFilter("all");
     setSearchRequested(true);
   };
@@ -181,8 +265,79 @@ export function App() {
       | "aerodromes"
       | "ports"
       | "militarySites"
-      | "threats",
+      | "threats"
+      | "friendlyRadarRings"
+      | "radarSweep",
   ) => setOptions((o) => ({ ...o, [key]: !o[key] }));
+  // Right-click orders for the selected asset; the closure sees this render.
+  // Open map moves at once; places, bases and assets open a choice menu.
+  const [orderMenu, setOrderMenu] = useState<{
+    x: number;
+    y: number;
+    title: string;
+    choices: Choice[];
+  } | null>(null);
+  const runChoice = (c: Choice) => {
+    for (const [action, fields] of c.orders) command(action, fields);
+    setOrderMenu(null);
+  };
+  useEffect(() => setOrderMenu(null), [selected]);
+  useEffect(() => {
+    renderer.current?.setOrderHandler(
+      groupMembers.length && enabled && !tool
+        ? (t) => {
+            // A group moves in formation to a map point or a place.
+            const to =
+              t.kind === "point"
+                ? [t.east, t.north]
+                : t.kind === "place"
+                  ? places[t.index]?.position
+                  : null;
+            if (!to) return;
+            for (const { id, points } of formationRoutes(groupMembers, [
+              [to[0], to[1]],
+            ]))
+              command("route", { id, points, loop: false });
+          }
+        : asset && world && enabled && !tool
+          ? (t, at) => {
+              const place = t.kind === "place" ? places[t.index] : null;
+              if (t.kind === "place" && !place) return;
+              const target = place
+                ? {
+                    kind: "place" as const,
+                    id: place.id ?? "",
+                    name: place.name,
+                    position: place.position,
+                  }
+                : (t as Exclude<typeof t, { kind: "place" }>);
+              const menu = orderChoices(world, asset, target);
+              if (!menu.choices.length) return;
+              if (target.kind === "point" && menu.title === "Map point")
+                return runChoice(menu.choices[0]);
+              setOrderMenu({ ...at, ...menu });
+            }
+          : null,
+    );
+  });
+  // Drag the selected unit's waypoints on the map.
+  useEffect(() => {
+    renderer.current?.setWaypointDrag(
+      asset && enabled && !tool && !adding
+        ? (index, east, north) =>
+            command("route", {
+              id: asset.id,
+              points: asset.route.map((p, i) =>
+                i === index ? [east, north, p[2]] : p,
+              ),
+              loop: asset.loop,
+            })
+        : null,
+    );
+  });
+  useEffect(() => {
+    if (selectedGroup && !groups.has(selectedGroup)) setSelectedGroup(null);
+  }, [groups, selectedGroup]);
   useEffect(() => {
     if (selected && !world?.assets.some((a) => a.id === selected))
       setSelected(null);
@@ -248,6 +403,7 @@ export function App() {
         speed: a.cruiseSpeed,
         route: a.route,
         loop: a.loop,
+        ...(a.group ? { group: a.group } : {}),
       })),
     };
     const url = URL.createObjectURL(
@@ -277,6 +433,7 @@ export function App() {
     world?.assets
       .filter(
         (a) =>
+          visibleTo(a, options.viewSide) &&
           (filter === "all" || a.domain === filter) &&
           `${a.name} ${a.id} ${world.definitions[a.type].name}`
             .toLowerCase()
@@ -288,13 +445,10 @@ export function App() {
     () =>
       places
         .map((p, index) => ({ p, index }))
-        .filter(({ p }) =>
-          `${p.name} ${p.localName ?? ""} ${p.kind ?? ""}`
-            .toLowerCase()
-            .includes(query.trim().toLowerCase()),
-        ),
+        .filter(({ p }) => matchesReference(p, query.trim())),
     [places, query],
   );
+  const radarModels = useMemo(() => radarModelGroups(places), [places]);
   shortcutHandler.current = (event) => {
     const action = shortcutFor(event);
     if (!action) return;
@@ -316,9 +470,6 @@ export function App() {
         break;
       case "topDown":
         renderer.current?.topDown();
-        break;
-      case "mapOnly":
-        setMapOnly((v) => !v);
         break;
       case "labels":
         toggle("labels");
@@ -385,84 +536,125 @@ export function App() {
         .slice(11, 19)
     : "06:00:00";
 
+  const inspector =
+    adding && world ? (
+      <AddAsset
+        world={world}
+        terrain={terrain}
+        enabled={enabled}
+        onClose={() => setAdding(false)}
+        onPick={(pick) => renderer.current?.setMoveTarget(pick)}
+        onSelect={(id) => {
+          onSelect(id);
+          renderer.current?.focus(id);
+        }}
+        onSelectGroup={selectGroup}
+        command={command}
+      />
+    ) : cell ? (
+      <CellInspector
+        cell={cell}
+        terrain={world?.terrain}
+        onFocus={focus}
+        onClose={clearSelection}
+      />
+    ) : place && world ? (
+      <PlaceInspector
+        place={place}
+        terrain={world.terrain}
+        radarPreview={radarPreview}
+        radarPreviewShown={radarPreviewShown}
+        onRadarModel={setRadarModelId}
+        onRadarPreviewShown={setRadarPreviewShown}
+        threat={
+          terrain &&
+          place.kind === "military-site" &&
+          affiliation(place) === "hostile"
+            ? threat(
+                place,
+                Math.max(
+                  place.position[2],
+                  sampleTerrain(terrain, place.position[0], place.position[1]),
+                ),
+                threatCatalogue,
+              )
+            : null
+        }
+        facility={(() => {
+          const f = world.facilities?.find((x) => x.id === place.id);
+          return f
+            ? {
+                facility: f,
+                used: world.assets.filter((a) => a.base === f.id).length,
+              }
+            : null;
+        })()}
+        following={following}
+        onFocus={focus}
+        onFollow={toggleFollow}
+        onClose={clearSelection}
+      />
+    ) : selectedGroup && groupMembers.length && world ? (
+      <GroupInspector
+        name={selectedGroup}
+        members={groupMembers}
+        world={world}
+        enabled={enabled}
+        onSelect={focusAsset}
+        onFocus={focus}
+        onMove={(pick) => renderer.current?.setMoveTarget(pick)}
+        onDraw={() =>
+          setTool({
+            kind: "route",
+            ids: groupMembers.map((m) => m.id),
+            label: selectedGroup,
+          })
+        }
+        onClose={clearSelection}
+        command={command}
+      />
+    ) : asset && world ? (
+      <AssetInspector
+        asset={asset}
+        world={world}
+        enabled={enabled}
+        following={following}
+        onFocus={focus}
+        onFollow={toggleFollow}
+        onClose={clearSelection}
+        command={command}
+        onError={setError}
+        onSelectGroup={selectGroup}
+        onDrawRoute={() =>
+          setTool({ kind: "route", ids: [asset.id], label: asset.name })
+        }
+        onMove={() =>
+          renderer.current?.setMoveTarget((east, north) =>
+            command("route", {
+              id: asset.id,
+              points: [
+                [
+                  east,
+                  north,
+                  asset.domain === "air" || asset.domain === "subsurface"
+                    ? asset.position[2]
+                    : 0,
+                ],
+              ],
+              loop: false,
+            }),
+          )
+        }
+      />
+    ) : null;
+  // Keep the last content while the panel slides out.
+  if (inspector) lastInspector.current = inspector;
   return (
     <div
-      className={`app ${asset || place || adding ? "has-inspector" : ""} ${rosterOpen || libraryOpen ? "" : "roster-collapsed"} ${mapOnly ? "map-only" : ""}`}
+      className={`app ${asset || place || cell || adding || groupMembers.length ? "has-inspector" : "no-inspector"} ${rosterOpen || libraryOpen ? "" : "roster-collapsed"}`}
     >
       <header className="transport-bar">
-        <div className="bar-start">
-          <a className="brand" href="/">
-            <Box size={14} strokeWidth={1.4} />
-            <strong>THEATER</strong>
-          </a>
-          <button
-            className={`scenario-button ${libraryOpen ? "active" : ""}`}
-            onClick={() => setLibraryOpen(!libraryOpen)}
-            title="Load, import or export a scenario"
-          >
-            <FolderOpen size={14} />
-            <span>{world?.scenario.name ?? "Scenario library"}</span>
-            <ChevronDown size={13} />
-          </button>
-        </div>
-        <div className="playback-controls">
-          <button
-            className={`run-button ${world?.running ? "running" : ""}`}
-            disabled={!enabled}
-            onClick={() => command(world?.running ? "pause" : "play")}
-            title="Space: play or pause"
-          >
-            {world?.running ? (
-              <Pause size={14} fill="currentColor" />
-            ) : (
-              <Play size={14} fill="currentColor" />
-            )}
-            <span>{world?.running ? "Pause" : "Run"}</span>
-          </button>
-          <button
-            className="icon-button"
-            disabled={!enabled || world?.running}
-            title="Advance one simulated second (.)"
-            onClick={() => command("step")}
-          >
-            <SkipForward size={15} />
-          </button>
-          <button
-            className="icon-button"
-            disabled={!enabled}
-            title="Restart scenario, paused"
-            onClick={() => {
-              command("reset");
-              setSelected(null);
-            }}
-          >
-            <RotateCcw size={14} />
-          </button>
-          <span className="toolbar-divider" />
-          <div className="rate-control" aria-label="Simulation speed">
-            {[1, 4, 16].map((rate) => (
-              <button
-                disabled={!enabled}
-                className={world?.rate === rate ? "active" : ""}
-                key={rate}
-                title={`${rate}× speed (${[1, 4, 16].indexOf(rate) + 1})`}
-                aria-pressed={world?.rate === rate}
-                onClick={() => command("rate", { value: rate })}
-              >
-                {rate}×
-              </button>
-            ))}
-          </div>
-          <span className="toolbar-divider" />
-          <time
-            className="sim-time"
-            title="Elapsed simulation time · exercise clock (Zulu)"
-          >
-            T+{formatTime(world?.time ?? 0)}
-            <span>{elapsedClock}Z</span>
-          </time>
-        </div>
-        <div className="transport-status">
+        <div className="transport-status bar-start">
           <button
             className={rosterOpen ? "active" : ""}
             onClick={() => setRosterOpen(!rosterOpen)}
@@ -473,40 +665,109 @@ export function App() {
             Assets {world?.assets.length ?? 0}
           </button>
           <button
-            className={mapOnly ? "active" : ""}
-            aria-pressed={mapOnly}
-            onClick={() => setMapOnly(!mapOnly)}
-            title="Hide panels and show only the map (M)"
+            className={adding ? "active" : ""}
+            disabled={!enabled}
+            onClick={() => (adding ? setAdding(false) : startAdding())}
+            title="Add assets: pick a platform, then click the map"
           >
-            {mapOnly ? <PanelsTopLeft size={13} /> : <Fullscreen size={13} />}
-            {mapOnly ? "Show panels" : "Map only"}
+            <Plus size={12} />
+            Add
           </button>
+          <div
+            className="segmented view-side"
+            role="radiogroup"
+            aria-label="Whose picture the map shows"
+          >
+            {(
+              [
+                ["all", "All", "Every unit"],
+                ["blue", "Blue picture", "Friendly units and what they detect"],
+                ["red", "Red picture", "Hostile units and what they detect"],
+              ] as const
+            ).map(([id, label, title]) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={options.viewSide === id}
+                className={`${options.viewSide === id ? "active" : ""} side-${id}`}
+                title={title}
+                onClick={() => setOptions((o) => ({ ...o, viewSide: id }))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="transport-status bar-end">
+          <div className="playback-controls">
+            <time
+              className="sim-time"
+              title="Elapsed simulation time · exercise clock (Zulu)"
+            >
+              T+{formatTime(scrub ?? world?.time ?? 0)}
+              <span>{elapsedClock}Z</span>
+            </time>
+            {world?.history && world.history[1] - world.history[0] >= 10 && (
+              <input
+                type="range"
+                className="replay-scrub"
+                aria-label="Replay: drag back through the run"
+                title="Drag back through the run; release to continue from there"
+                disabled={!enabled}
+                min={world.history[0]}
+                max={world.history[1]}
+                step={10}
+                value={scrub ?? world.time}
+                onChange={(e) => setScrub(Number(e.target.value))}
+                onPointerUp={() => {
+                  if (scrub !== null && scrub < world.time - 1)
+                    command("seek", { time: scrub });
+                  setScrub(null);
+                }}
+                onKeyUp={(e) => {
+                  if (!e.key.startsWith("Arrow") || scrub === null) return;
+                  command("seek", { time: scrub });
+                  setScrub(null);
+                }}
+              />
+            )}
+            <span className="toolbar-divider" />
+            <button
+              className={`run-button ${world?.running ? "running" : ""}`}
+              disabled={!enabled}
+              onClick={() => command(world?.running ? "pause" : "play")}
+              title="Space: run or pause"
+            >
+              {world?.running ? (
+                <Pause size={14} fill="currentColor" />
+              ) : (
+                <Play size={14} fill="currentColor" />
+              )}
+              <span>{world?.running ? "Pause" : "Run"}</span>
+            </button>
+            <div className="rate-control" aria-label="Simulation speed">
+              {[1, 4, 16].map((rate) => (
+                <button
+                  disabled={!enabled}
+                  className={world?.rate === rate ? "active" : ""}
+                  key={rate}
+                  title={`${rate}× speed (${[1, 4, 16].indexOf(rate) + 1})`}
+                  aria-pressed={world?.rate === rate}
+                  onClick={() => command("rate", { value: rate })}
+                >
+                  {rate}×
+                </button>
+              ))}
+            </div>
+          </div>
           <button
-            className={`layers-trigger ${layersOpen ? "active" : ""}`}
-            aria-expanded={layersOpen}
-            onClick={() => setLayersOpen(!layersOpen)}
-            title="Choose what the map shows"
+            className="icon-button theme-trigger"
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            onClick={toggleTheme}
           >
-            <Layers size={12} />
-            Layers
+            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
           </button>
-          <span
-            className="link-state"
-            title={`${connected ? "Rust engine" : "Gateway offline"} · 50 Hz fixed step · ${fps} FPS`}
-          >
-            <span className={`link-dot ${connected && !stale ? "live" : ""}`} />
-            <span className="link-text">
-              {!connected
-                ? "Reconnecting"
-                : !world
-                  ? "Waiting for engine"
-                  : stale
-                    ? "Stale world data"
-                    : world.replay
-                      ? "Recorded replay"
-                      : "Engine connected"}
-            </span>
-          </span>
           <button
             className="icon-button help-trigger"
             title="Controls and shortcuts (?)"
@@ -572,13 +833,45 @@ export function App() {
                     </span>
                     <strong>{s.name}</strong>
                     <span>{s.subtitle}</span>
-                    <p>{s.description}</p>
                     <span className="load-label">
                       Load scenario <ChevronRight size={12} />
                     </span>
                   </button>
                 ))}
               </div>
+              {world && (
+                <section className="scenario-details">
+                  <h3>About this scenario</h3>
+                  <p>{world.scenario.description}</p>
+                  <dl className="data-list">
+                    <div>
+                      <dt>Region</dt>
+                      <dd>{world.terrain.name}</dd>
+                    </div>
+                    <div>
+                      <dt>Land</dt>
+                      <dd>
+                        {world.terrain.landDetailSpacingMeters
+                          ? `${world.terrain.landSourceName ?? "Laser DTM"} · ${world.terrain.landDetailSpacingMeters.toFixed(0)} m`
+                          : "Real elevation data"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Seabed</dt>
+                      <dd>
+                        {world.terrain.bathymetryResolutionMeters ?? "—"} m ·{" "}
+                        {world.terrain.bathymetryCoveragePercent?.toFixed(0) ??
+                          "—"}
+                        % covered
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Scale</dt>
+                      <dd>True scale, {RELIEF}:1 vertical</dd>
+                    </div>
+                  </dl>
+                </section>
+              )}
               <div className="content-actions">
                 <button
                   disabled={!enabled}
@@ -606,22 +899,59 @@ export function App() {
             </>
           ) : (
             <>
-              <div className="panel-title">
-                <h2>Order of battle</h2>
-                <span className="count-badge">{world?.assets.length ?? 0}</span>
+              <div className="panel-tabs" role="tablist">
+                {(
+                  [
+                    ["assets", "Assets", world?.assets.length ?? 0],
+                    ["places", "Places", places.length],
+                  ] as const
+                ).map(([id, label, count]) => (
+                  <button
+                    key={id}
+                    role="tab"
+                    aria-selected={rosterTab === id}
+                    className={rosterTab === id ? "active" : ""}
+                    onClick={() => {
+                      setRosterTab(id);
+                      setQuery("");
+                    }}
+                  >
+                    {label}
+                    <span className="count-badge">
+                      {count.toLocaleString()}
+                    </span>
+                  </button>
+                ))}
+                <button
+                  role="tab"
+                  aria-selected={false}
+                  title="Load, import or export a scenario"
+                  onClick={() => setLibraryOpen(true)}
+                >
+                  Scenarios
+                </button>
               </div>
               <div className="roster-search">
                 <Search size={13} />
                 <input
                   ref={searchInput}
-                  aria-label="Find an asset or reference location"
-                  placeholder="Find asset or location… (/)"
+                  aria-label={
+                    rosterTab === "assets" ? "Find an asset" : "Find a place"
+                  }
+                  placeholder={
+                    rosterTab === "assets"
+                      ? "Find asset… (/)"
+                      : "Find airfield, port, radar…"
+                  }
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.isDefaultPrevented() || e.nativeEvent.isComposing)
                       return;
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    if (
+                      rosterTab === "assets" &&
+                      (e.key === "ArrowDown" || e.key === "ArrowUp")
+                    ) {
                       e.preventDefault();
                       const next = adjacentAsset(
                         shown,
@@ -632,7 +962,8 @@ export function App() {
                     } else if (e.key === "Enter") {
                       e.preventDefault();
                       const target =
-                        shown.find((a) => a.id === selected) ?? shown[0];
+                        rosterTab === "assets" &&
+                        (shown.find((a) => a.id === selected) ?? shown[0]);
                       if (target) focusAsset(target.id);
                       else {
                         const index = referenceMatches[0]?.index ?? -1;
@@ -661,82 +992,93 @@ export function App() {
                   </button>
                 )}
               </div>
-              <p className="roster-hint" aria-live="polite">
-                {shown.length} matching · ↑↓ select · Enter focus
-              </p>
-              <div className="domain-filters">
-                <button
-                  className={filter === "all" ? "active" : ""}
-                  onClick={() => setFilter("all")}
-                >
-                  All
-                </button>
-                {DOMAINS.map((d) => (
+              {rosterTab === "assets" && (
+                <div className="domain-filters">
                   <button
-                    key={d}
-                    className={filter === d ? "active" : ""}
-                    title={DOMAIN_NAMES[d]}
-                    aria-label={`Filter ${DOMAIN_NAMES[d]}`}
-                    onClick={() => setFilter(d)}
+                    className={filter === "all" ? "active" : ""}
+                    onClick={() => setFilter("all")}
                   >
-                    <DomainIcon domain={d} size={14} />
+                    All
                   </button>
-                ))}
-              </div>
+                  {DOMAINS.map((d) => (
+                    <button
+                      key={d}
+                      className={filter === d ? "active" : ""}
+                      title={DOMAIN_NAMES[d]}
+                      aria-label={`Filter ${DOMAIN_NAMES[d]}`}
+                      onClick={() => setFilter(d)}
+                    >
+                      <DomainIcon domain={d} size={14} />
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="asset-list">
-                {DOMAINS.filter((d) => filter === "all" || filter === d).map(
-                  (domain) => {
-                    const assets = shown.filter((a) => a.domain === domain);
-                    if (!assets.length) return null;
-                    return (
-                      <section className="domain-group" key={domain}>
-                        <div className="domain-heading">
-                          <DomainIcon domain={domain} size={13} />
-                          <h3>{DOMAIN_NAMES[domain]}</h3>
-                          <span>{assets.length}</span>
-                        </div>
-                        {assets.map((a) => (
-                          <div
-                            className={`unit-row ${selected === a.id ? "selected" : ""}`}
-                            id={`roster-${a.id}`}
-                            key={a.id}
-                          >
-                            <button
-                              className="unit-main"
-                              aria-pressed={selected === a.id}
-                              title="Click to inspect · Double-click to anchor the camera"
-                              onClick={() => onSelect(a.id)}
-                              onDoubleClick={() => focusAsset(a.id)}
-                            >
-                              <span className="unit-symbol">
-                                <UnitIcon asset={a} size={18} />
-                              </span>
-                              <span className="unit-copy">
-                                <strong>{a.name}</strong>
-                                <span>
-                                  {a.id} · {world!.definitions[a.type].name}
-                                </span>
-                              </span>
-                            </button>
-                            <button
-                              className="unit-focus"
-                              title={`Focus ${a.name}`}
-                              aria-label={`Focus ${a.name}`}
-                              onClick={() => focusAsset(a.id)}
-                            >
-                              <Crosshair size={13} />
-                            </button>
-                          </div>
-                        ))}
-                      </section>
-                    );
-                  },
+                {rosterTab === "assets" && filter === "all" && !query && (
+                  <TaskGroups
+                    groups={groups}
+                    side={options.viewSide}
+                    selected={selectedGroup}
+                    onSelect={selectGroup}
+                  />
                 )}
-                {filter === "all" && places.some((p) => p.kind) && (
+                {rosterTab === "assets" &&
+                  DOMAINS.filter((d) => filter === "all" || filter === d).map(
+                    (domain) => {
+                      const assets = shown.filter((a) => a.domain === domain);
+                      if (!assets.length) return null;
+                      return (
+                        <section className="domain-group" key={domain}>
+                          <div className="domain-heading">
+                            <DomainIcon domain={domain} size={13} />
+                            <h3>{DOMAIN_NAMES[domain]}</h3>
+                            <span>{assets.length}</span>
+                          </div>
+                          {assets.map((a) => (
+                            <div
+                              className={`unit-row ${selected === a.id ? "selected" : ""}`}
+                              id={`roster-${a.id}`}
+                              key={a.id}
+                            >
+                              <button
+                                className="unit-main"
+                                aria-pressed={selected === a.id}
+                                title="Click to inspect · Double-click to anchor the camera"
+                                onClick={() => onSelect(a.id)}
+                                onDoubleClick={() => focusAsset(a.id)}
+                              >
+                                <span className="unit-symbol">
+                                  <UnitIcon asset={a} size={18} />
+                                </span>
+                                <span className="unit-copy">
+                                  <strong>{a.name}</strong>
+                                  <span>
+                                    {a.id} · {world!.definitions[a.type].name}
+                                  </span>
+                                </span>
+                              </button>
+                              <button
+                                className="unit-focus"
+                                title={`Focus ${a.name}`}
+                                aria-label={`Focus ${a.name}`}
+                                onClick={() => focusAsset(a.id)}
+                              >
+                                <Crosshair size={13} />
+                              </button>
+                            </div>
+                          ))}
+                        </section>
+                      );
+                    },
+                  )}
+                {rosterTab === "places" && !query && (
+                  <RadarModelCatalogue groups={radarModels} onFind={setQuery} />
+                )}
+                {rosterTab === "places" && (
                   <section className="domain-group">
                     <div className="domain-heading">
                       <Compass size={13} />
-                      <h3>Reference locations</h3>
+                      <h3>{query ? "Matching places" : "All places"}</h3>
                       <span>{referenceMatches.length.toLocaleString()}</span>
                     </div>
                     {referenceMatches.slice(0, 120).map(({ p, index }) => (
@@ -756,10 +1098,7 @@ export function App() {
                           </span>
                           <span className="unit-copy">
                             <strong>{p.name}</strong>
-                            <span>
-                              {p.kind?.replaceAll("-", " ") ??
-                                "Geographic reference"}
-                            </span>
+                            <span>{radarModelSummary(p)}</span>
                           </span>
                         </button>
                         <button
@@ -780,58 +1119,70 @@ export function App() {
                     )}
                   </section>
                 )}
-                {!shown.length &&
-                  !(filter === "all" && referenceMatches.length > 0) && (
-                    <div className="empty-list">
-                      {world
-                        ? world.assets.length
-                          ? "No assets match your search."
-                          : "This scenario has no assets. Add one to get started."
-                        : "Connecting to the simulation engine…"}
-                      {world && (query || filter !== "all") && (
-                        <button
-                          onClick={() => {
-                            setQuery("");
-                            setFilter("all");
-                            searchInput.current?.focus();
-                          }}
-                        >
-                          Clear search & filters
-                        </button>
-                      )}
-                    </div>
-                  )}
+                {rosterTab === "assets" && !shown.length && (
+                  <div className="empty-list">
+                    {world
+                      ? world.assets.length
+                        ? "No assets match your search."
+                        : "No assets yet. Add some below."
+                      : "Connecting to the simulation engine…"}
+                    {world && (query || filter !== "all") && (
+                      <button
+                        onClick={() => {
+                          setQuery("");
+                          setFilter("all");
+                          searchInput.current?.focus();
+                        }}
+                      >
+                        Clear search & filters
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
-              <button
-                className="add-unit"
-                disabled={!enabled}
-                onClick={() => {
-                  setAdding(true);
-                  setSelected(null);
-                }}
-              >
-                <Plus size={14} />
-                Add asset
-              </button>
+              {rosterTab === "assets" && (
+                <button
+                  className="add-unit"
+                  disabled={!enabled}
+                  onClick={startAdding}
+                >
+                  <Plus size={14} />
+                  Add assets
+                </button>
+              )}
             </>
           )}
         </aside>
         <main className="theater-main">
           <div className="scene-container">
+            {orderMenu && (
+              <OrderMenu
+                key={`${orderMenu.x},${orderMenu.y}`}
+                {...orderMenu}
+                onChoose={runChoice}
+                onClose={() => setOrderMenu(null)}
+              />
+            )}
             {terrain && world ? (
               <SceneView
+                theme={theme}
                 terrain={terrain}
                 world={displayWorld!}
                 selected={selected}
                 selectedPlace={selectedPlace}
+                selectedCell={cell?.key ?? null}
+                threatCatalogue={threatCatalogue}
+                radarPreview={radarPreviewShown ? radarPreview : null}
                 options={options}
                 onSelect={onSelect}
                 onActivate={focusAsset}
                 onFollowChange={setFollowing}
                 onPlaceSelect={selectPlace}
                 onPlaceActivate={focusPlace}
+                onCellSelect={selectCell}
+                onCloudStatus={setCloudStatus}
                 onReady={onReady}
-                onStats={onStats}
+                onStats={() => {}}
                 onError={setSceneError}
               />
             ) : (
@@ -849,168 +1200,249 @@ export function App() {
                 </p>
               </div>
             )}
-            <div className="view-state">
-              <span
-                className={`simulation-state ${world?.running ? "running" : ""}`}
-              >
-                <span />
-                {world?.running ? "RUNNING" : "PAUSED"}
-              </span>
-              {following && (asset || place) && (
+            {following && (asset || place) && (
+              <div className="view-state">
                 <span className="anchor-state">
                   ANCHORED · {(asset || place)!.name}
                 </span>
-              )}
-              <span>
-                {options.bathymetry ? "SUBSURFACE VIEW" : "PERSPECTIVE VIEW"}
-              </span>
-              <span title="Horizontal and vertical distances use the same metre scale.">
-                TRUE SCALE {RELIEF}:1
-              </span>
-            </div>
-            <div className="map-compass">
-              <Compass size={34} strokeWidth={1} />
-              <span>N</span>
-            </div>
+              </div>
+            )}
+            <MapCompass renderer={renderer} />
+            {tool && world && (
+              <MapTools
+                tool={tool}
+                renderer={renderer}
+                assets={world.assets}
+                selected={asset}
+                onExit={() => setTool(null)}
+                command={command}
+              />
+            )}
+            {radarPreview && radarPreviewShown ? (
+              <div className="radar-range-legend" role="status">
+                <strong>{radarPreview.name} · range preview</strong>
+                <span>
+                  {radarPreview.rotating
+                    ? "Blue dome · illustrative sweep"
+                    : "Local LOS floor · fixed-array sectors unresolved"}
+                </span>
+                <span>
+                  {radarPreview.assumed
+                    ? "Assumed 300 km · model and actual range unverified"
+                    : "Historical range report · not actual detection coverage"}
+                </span>
+              </div>
+            ) : options.friendlyRadarRings && radarModels.length > 0 ? (
+              <div className="radar-range-legend" role="status">
+                <strong>Taiwan radar rings · maximum model range</strong>
+                <span>
+                  Blue: dated model reports · dashed: assumed or disputed
+                </span>
+                <span>Matches dome extent · fixed-array sectors omitted</span>
+              </div>
+            ) : null}
             <div className="map-navigation">
               <button
-                title="Zoom in (+)"
-                aria-label="Zoom in"
-                onClick={() => renderer.current?.zoom("in")}
-              >
-                <Plus size={16} />
-              </button>
-              <button
-                title="Zoom out (-)"
-                aria-label="Zoom out"
-                onClick={() => renderer.current?.zoom("out")}
-              >
-                <Minus size={16} />
-              </button>
-              <span />
-              <button
                 className={options.bathymetry ? "active" : ""}
-                title="Seabed cutaway (B). Hatched water marks unknown depths."
-                aria-label="Seabed cutaway"
+                title="Show seabed depth · B"
+                aria-label="Show seabed depth"
                 aria-pressed={options.bathymetry}
                 onClick={() => toggle("bathymetry")}
               >
-                <DomainIcon domain="subsurface" size={15} />
+                <Mountain size={15} />
               </button>
+              <span />
               <button
-                title="Top-down view (T)"
-                aria-label="Top-down view"
-                onClick={() => renderer.current?.topDown()}
+                className={tool?.kind === "ruler" ? "active" : ""}
+                title="Measure range and bearing"
+                aria-label="Measure range and bearing"
+                aria-pressed={tool?.kind === "ruler"}
+                onClick={() => {
+                  setAdding(false);
+                  setTool(tool?.kind === "ruler" ? null : { kind: "ruler" });
+                }}
               >
-                <Grid2X2 size={15} />
+                <Ruler size={15} />
               </button>
+              <span />
               <button
-                title={`Center ${cameraScope} (H)`}
-                aria-label={`Center ${cameraScope}`}
-                onClick={centerTheater}
+                className={options.gridInspect ? "active" : ""}
+                title="Square details on hover"
+                aria-label="Square details on hover"
+                aria-pressed={options.gridInspect}
+                onClick={() =>
+                  setOptions((o) => ({ ...o, gridInspect: !o.gridInspect }))
+                }
               >
-                <Maximize2 size={15} />
+                <SquareDashedMousePointer size={15} />
+              </button>
+              {WEATHER_BUTTONS.map(([id, Icon]) => (
+                <button
+                  key={id}
+                  className={options.weather === id ? "active" : ""}
+                  title={`${WEATHER_LAYERS[id].label} layer`}
+                  aria-label={`${WEATHER_LAYERS[id].label} layer`}
+                  aria-pressed={options.weather === id}
+                  onClick={() =>
+                    setOptions((o) => ({
+                      ...o,
+                      weather: o.weather === id ? null : id,
+                    }))
+                  }
+                >
+                  <Icon size={15} />
+                </button>
+              ))}
+              <span />
+              <button
+                className={`layers-trigger ${layersOpen ? "active" : ""}`}
+                aria-expanded={layersOpen}
+                title="Choose what the map shows"
+                aria-label="Map layers"
+                onClick={() => setLayersOpen(!layersOpen)}
+              >
+                <Layers size={15} />
               </button>
             </div>
-            {layersOpen && (
-              <div className="layers-panel">
-                <div className="popover-title">
-                  <strong>Display layers</strong>
-                  <button
-                    className="icon-button"
-                    title="Close layers"
-                    onClick={() => setLayersOpen(false)}
-                  >
-                    <X size={13} />
-                  </button>
-                </div>
-                {(
+            {options.weather && (
+              <div
+                className={`weather-legend${options.weather === "cloud" ? " cloud-observations" : ""}`}
+                aria-live="polite"
+              >
+                <strong>{WEATHER_LAYERS[options.weather].label}</strong>
+                {options.weather !== "cloud" && (
+                  <span
+                    className="weather-ramp"
+                    style={{
+                      background: `linear-gradient(to right, ${WEATHER_LAYERS[options.weather].colors.join(", ")})`,
+                    }}
+                  />
+                )}
+                {options.weather === "cloud" ? (
+                  <span className="weather-note">{cloudStatus}</span>
+                ) : (
+                  WEATHER_LAYERS[options.weather].note && (
+                    <span className="weather-note">
+                      {WEATHER_LAYERS[options.weather].note}
+                    </span>
+                  )
+                )}
+                {options.weather !== "cloud" && (
+                  <span className="weather-range">
+                    <span>{WEATHER_LAYERS[options.weather].range[0]}</span>
+                    <span>
+                      {WEATHER_LAYERS[options.weather].range[1]}
+                      {WEATHER_LAYERS[options.weather].unit === "%"
+                        ? ""
+                        : "+"}{" "}
+                      {WEATHER_LAYERS[options.weather].unit}
+                    </span>
+                  </span>
+                )}
+              </div>
+            )}
+            <div
+              className={`layers-panel ${layersOpen ? "open" : ""}`}
+              aria-hidden={!layersOpen}
+            >
+              <div className="popover-title">
+                <strong>Display layers</strong>
+                <button
+                  className="icon-button"
+                  title="Close layers"
+                  onClick={() => setLayersOpen(false)}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              {(
+                [
                   [
+                    "Labels",
                     [
-                      "Labels",
-                      [
-                        ["labels", "Asset labels (L)", Eye],
-                        ["placeLabels", "Place names (⇧L)", Compass],
-                      ],
+                      ["labels", "Asset labels (L)", Eye],
+                      ["placeLabels", "Place names (⇧L)", Compass],
                     ],
+                  ],
+                  [
+                    "Map",
                     [
-                      "Map",
-                      [
-                        ["grid", "Distance grid", Grid2X2],
-                        ["contours", "Land & seabed contours", Mountain],
-                        ["bathymetry", "Seabed cutaway (B)", Layers],
-                        ["structures", "Cities, roads & airfields", Box],
-                      ],
+                      ["grid", "Distance grid", Grid2X2],
+                      ["contours", "Land & seabed contours", Mountain],
+                      ["bathymetry", "Seabed cutaway (B)", Layers],
+                      ["structures", "Cities, roads & airfields", Box],
                     ],
+                  ],
+                  [
+                    "Facilities",
                     [
-                      "Facilities",
-                      [
-                        ["aerodromes", "Airports & airbases", Plane],
-                        ["ports", "Ports & naval bases", Anchor],
-                        ["militarySites", "Military sites", Shield],
-                        ["threats", "Hostile radar & missile rings", Radar],
-                      ],
+                      ["aerodromes", "Airports & airbases", Plane],
+                      ["ports", "Ports & naval bases", Anchor],
+                      ["militarySites", "Military sites", Shield],
+                      ["threats", "Hostile radar & missile rings", Radar],
+                      ["friendlyRadarRings", "Taiwan radar rings", Radar],
+                      ["radarSweep", "Radar sweep animation", RotateCw],
                     ],
+                  ],
+                  [
+                    "Planning",
                     [
-                      "Planning",
-                      [
-                        ["routes", "All patrol routes (R)", Route],
-                        ["coverage", "Selected coverage radius", Target],
-                      ],
+                      ["routes", "All patrol routes (R)", Route],
+                      ["coverage", "Selected coverage radius", Target],
                     ],
-                  ] as const
-                ).map(([group, items]) => (
-                  <fieldset key={group} className="layer-group">
-                    <legend>{group}</legend>
-                    {items.map(([key, label, Icon]) => (
-                      <label key={key}>
-                        <Icon size={13} />
-                        <span>{label}</span>
-                        <input
-                          type="checkbox"
-                          checked={options[key]}
-                          onChange={() => toggle(key)}
-                        />
-                      </label>
-                    ))}
-                  </fieldset>
-                ))}
-                <fieldset className="layer-group">
-                  <legend>Assets</legend>
-                  {DOMAINS.map((d) => (
-                    <label key={d}>
-                      <DomainIcon domain={d} size={13} />
-                      <span>{DOMAIN_NAMES[d]}</span>
+                  ],
+                ] as const
+              ).map(([group, items]) => (
+                <fieldset key={group} className="layer-group">
+                  <legend>{group}</legend>
+                  {items.map(([key, label, Icon]) => (
+                    <label key={key}>
+                      <Icon size={13} />
+                      <span>{label}</span>
                       <input
                         type="checkbox"
-                        checked={options.domains[d]}
-                        onChange={() =>
-                          setOptions((o) => ({
-                            ...o,
-                            domains: { ...o.domains, [d]: !o.domains[d] },
-                          }))
-                        }
+                        checked={options[key]}
+                        onChange={() => toggle(key)}
                       />
                     </label>
                   ))}
                 </fieldset>
-                <div className="layer-separator" />
-                <div className="layer-preferences">
-                  <span>Remembered on this browser</span>
-                  <button
-                    className="text-button"
-                    onClick={() =>
-                      setOptions({
-                        ...DEFAULT_VIEW,
-                        domains: { ...DEFAULT_VIEW.domains },
-                      })
-                    }
-                  >
-                    Reset layers
-                  </button>
-                </div>
+              ))}
+              <fieldset className="layer-group">
+                <legend>Assets</legend>
+                {DOMAINS.map((d) => (
+                  <label key={d}>
+                    <DomainIcon domain={d} size={13} />
+                    <span>{DOMAIN_NAMES[d]}</span>
+                    <input
+                      type="checkbox"
+                      checked={options.domains[d]}
+                      onChange={() =>
+                        setOptions((o) => ({
+                          ...o,
+                          domains: { ...o.domains, [d]: !o.domains[d] },
+                        }))
+                      }
+                    />
+                  </label>
+                ))}
+              </fieldset>
+              <div className="layer-separator" />
+              <div className="layer-preferences">
+                <span>Remembered on this browser</span>
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    setOptions({
+                      ...DEFAULT_VIEW,
+                      domains: { ...DEFAULT_VIEW.domains },
+                    })
+                  }
+                >
+                  Reset layers
+                </button>
               </div>
-            )}
+            </div>
             <div className="map-legend">
               {(
                 [
@@ -1036,67 +1468,85 @@ export function App() {
                   {name}
                 </span>
               ))}
-              {options.bathymetry && (
+              {options.bathymetry && world?.terrain.zeroIsNoData && (
                 <span title="No seabed coverage. Waterborne routes remain blocked.">
                   <i className="depth-unknown-swatch" />
                   Depth unknown
                 </span>
               )}
             </div>
-            <div
-              className="terrain-credit"
-              title={world?.terrain.verticalReference}
-            >
-              {world?.terrain.id === "taiwan-strait" && (
+            {options.bathymetry && world?.terrain.id === "taiwan-strait" && (
+              <div className="seabed-depth-legend">
+                <strong>Seabed depth</strong>
+                <span>Contour labels in metres below sea level</span>
+                <span>10 · 20 · 30 · 50 · 75 · 100 · 150 · 200 m</span>
                 <a
-                  href="https://www.openstreetmap.org/copyright"
+                  href="https://www.ncei.noaa.gov/products/etopo-global-relief-model"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  © OpenStreetMap contributors · ODbL
+                  NOAA ETOPO 2022 · 15 arc-second model
                 </a>
-              )}
-              <span>
-                {world?.terrain.attributionShort ??
-                  "Terrain © Kartverket / Mapzen"}
-              </span>
-              <span>
-                {(
-                  world?.terrain.landDetailSpacingMeters ??
-                  world?.terrain.sampleSpacingMeters
-                )?.toFixed(1) ?? "—"}{" "}
-                m land · {world?.terrain.bathymetryResolutionMeters ?? "—"} m
-                seabed
-                {options.bathymetry && (
-                  <span> · hatched water = depth unknown</span>
-                )}
-              </span>
-            </div>
-            {!selected && (
-              <div className="inspect-hint">
-                <Crosshair size={13} />
-                <span>Click to inspect · Double-click to anchor & orbit</span>
+                <span>True 1:1 scale · contours and relief show depth</span>
               </div>
             )}
           </div>
           <div className={`event-dock ${eventsOpen ? "expanded" : ""}`}>
-            <button
-              className="event-dock-header"
-              onClick={() => setEventsOpen(!eventsOpen)}
-            >
-              <Activity size={12} />
-              <span>Simulation events</span>
-              <span className="latest-event">
-                {world?.events.at(-1)?.text ?? "Waiting for the engine"}
-              </span>
-              <span>
-                {eventsOpen ? (
-                  <ChevronDown size={12} />
-                ) : (
-                  <ChevronRight size={12} />
+            <div className="event-dock-bar">
+              <button
+                className="event-dock-header"
+                onClick={() => setEventsOpen(!eventsOpen)}
+              >
+                <Activity size={12} />
+                <span>Simulation events</span>
+                <span className="latest-event">
+                  {world?.events.at(-1)?.text ?? "Waiting for the engine"}
+                </span>
+                <span>
+                  {eventsOpen ? (
+                    <ChevronDown size={12} />
+                  ) : (
+                    <ChevronRight size={12} />
+                  )}
+                </span>
+              </button>
+              <span
+                className="data-credit"
+                title={`${world?.terrain.attributionShort ?? ""} · ${(
+                  world?.terrain.landDetailSpacingMeters ??
+                  world?.terrain.sampleSpacingMeters
+                )?.toFixed(
+                  0,
+                )} m land · ${world?.terrain.bathymetryResolutionMeters ?? "—"} m seabed`}
+              >
+                {world?.terrain.id === "taiwan-strait" && (
+                  <>
+                    <a
+                      href="https://www.openstreetmap.org/copyright"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      © OpenStreetMap
+                    </a>
+                    {" · "}
+                    {world.terrain.buildingManifest && (
+                      <>
+                        <a
+                          href="https://docs.overturemaps.org/attribution/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Additional building footprints: Overture Maps · Qian Shi et al. · ODbL / CC BY 4.0"
+                        >
+                          Overture
+                        </a>
+                        {" · "}
+                      </>
+                    )}
+                  </>
                 )}
+                {world?.terrain.attributionShort ?? "Terrain data"}
               </span>
-            </button>
+            </div>
             {eventsOpen && (
               <div className="event-rows">
                 {world?.events
@@ -1112,296 +1562,207 @@ export function App() {
             )}
           </div>
         </main>
-        <aside className="inspector-panel" aria-label="Asset inspector">
-          {adding && world ? (
-            <AddAsset
-              world={world}
-              enabled={enabled}
-              onClose={() => setAdding(false)}
-              command={command}
-            />
-          ) : place && world ? (
-            <PlaceInspector
-              place={place}
-              terrain={world.terrain}
-              following={following}
-              onFocus={focus}
-              onFollow={toggleFollow}
-              onClose={clearSelection}
-            />
-          ) : asset && world ? (
-            <AssetInspector
-              asset={asset}
-              world={world}
-              enabled={enabled}
-              following={following}
-              onFocus={focus}
-              onFollow={toggleFollow}
-              onClose={clearSelection}
-              command={command}
-              onError={setError}
-            />
-          ) : (
-            <>
-              <div className="inspector-title">
-                <span>Scenario overview</span>
-                <Settings2 size={14} />
-              </div>
-              <div className="scenario-overview">
-                <div className="overview-icon">
-                  <Mountain size={34} strokeWidth={1} />
-                </div>
-                <h2>{world?.scenario.name ?? "Northern Passage"}</h2>
-                <p className="scenario-subtitle">
-                  {world?.scenario.subtitle ??
-                    "Lofoten · combined-domain exercise"}
-                </p>
-                <p>
-                  {world?.scenario.description ??
-                    "A shared 3D world for air, surface, underwater and ground assets."}
-                </p>
-                <div className="overview-domain-counts">
-                  {DOMAINS.map((d) => (
-                    <div key={d}>
-                      <DomainIcon domain={d} size={15} />
-                      <span>{DOMAIN_NAMES[d]}</span>
-                      <strong>
-                        {world?.assets.filter((a) => a.domain === d).length ??
-                          "—"}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-                <h3>Explore the exercise</h3>
-                <p>
-                  Select a unit on the terrain or in the order of battle.
-                  Inspect its position, follow it in 3D, or change its route.
-                </p>
-                <button
-                  disabled={!enabled}
-                  className="accent-button"
-                  onClick={() => {
-                    setAdding(true);
-                    setSelected(null);
-                  }}
-                >
-                  <Plus size={14} />
-                  Add an asset
-                </button>
-                <button onClick={() => setLibraryOpen(true)}>
-                  <FolderOpen size={14} />
-                  Browse scenarios
-                </button>
-                <div className="terrain-details">
-                  <h3>Terrain pack</h3>
-                  <dl className="data-list">
-                    <div>
-                      <dt>Region</dt>
-                      <dd>{world?.terrain.name ?? "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Source grid</dt>
-                      <dd>
-                        {world?.terrain.width.toLocaleString()} ×{" "}
-                        {world?.terrain.height.toLocaleString()}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Surface</dt>
-                      <dd>
-                        {world?.terrain.landDetailSpacingMeters
-                          ? `${world.terrain.landSourceName ?? "Laser DTM"} · ${world.terrain.landDetailSpacingMeters.toFixed(2)} m detail`
-                          : "Real elevation data"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Seabed</dt>
-                      <dd>
-                        {world?.terrain.bathymetryResolutionMeters ?? "—"} m
-                        source grid ·{" "}
-                        {world?.terrain.bathymetryCoveragePercent?.toFixed(1) ??
-                          "—"}
-                        % water coverage
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Gaps</dt>
-                      <dd>Unknown · water routes blocked</dd>
-                    </div>
-                  </dl>
-                  <p>{world?.terrain.verticalReference}</p>
-                </div>
-              </div>
-            </>
-          )}
+        <aside
+          className="inspector-panel"
+          aria-label="Inspector"
+          aria-hidden={!inspector}
+        >
+          {inspector ?? lastInspector.current}
         </aside>
       </div>
-      {helpOpen && (
-        <div
-          className="help-panel"
-          role="dialog"
-          aria-label="Navigation and controls"
-        >
-          <div className="popover-title">
-            <strong>Navigation & controls</strong>
-            <button
-              className="icon-button"
-              title="Close help"
-              onClick={() => setHelpOpen(false)}
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <dl>
-            <div>
-              <dt>Orbit</dt>
-              <dd>Left-drag</dd>
-            </div>
-            <div>
-              <dt>Pan</dt>
-              <dd>Middle- or right-drag</dd>
-            </div>
-            <div>
-              <dt>Move across map</dt>
-              <dd>
-                <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Move down / up</dt>
-              <dd>
-                <kbd>Q</kbd> / <kbd>E</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Move faster</dt>
-              <dd>
-                Hold <kbd>Shift</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Zoom</dt>
-              <dd>Scroll or pinch toward cursor</dd>
-            </div>
-            <div>
-              <dt>Select / inspect</dt>
-              <dd>Click an asset</dd>
-            </div>
-            <div>
-              <dt>Clear selection</dt>
-              <dd>Click empty map space</dd>
-            </div>
-            <div>
-              <dt>Anchor & orbit asset</dt>
-              <dd>
-                Double-click or <kbd>F</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Release / restore anchor</dt>
-              <dd>
-                <kbd>Shift</kbd> + <kbd>F</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Find an asset</dt>
-              <dd>
-                <kbd>/</kbd> · ↑↓ select · Enter focus
-              </dd>
-            </div>
-            <div>
-              <dt>Previous / next asset</dt>
-              <dd>
-                <kbd>[</kbd> / <kbd>]</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Center theater / reset camera</dt>
-              <dd>
-                <kbd>H</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Top-down view</dt>
-              <dd>
-                <kbd>T</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Zoom in / out</dt>
-              <dd>
-                <kbd>+</kbd> / <kbd>−</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Run / pause</dt>
-              <dd>
-                <kbd>Space</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Step one second (paused)</dt>
-              <dd>
-                <kbd>.</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Speed 1× / 4× / 16×</dt>
-              <dd>
-                <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Toggle asset labels</dt>
-              <dd>
-                <kbd>L</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Map only (hide panels)</dt>
-              <dd>
-                <kbd>M</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Toggle place names</dt>
-              <dd>
-                <kbd>Shift</kbd> + <kbd>L</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Routes / seabed</dt>
-              <dd>
-                <kbd>R</kbd> / <kbd>B</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Show / hide help</dt>
-              <dd>
-                <kbd>?</kbd>
-              </dd>
-            </div>
-            <div>
-              <dt>Close panel, then selection</dt>
-              <dd>
-                <kbd>Esc</kbd>
-              </dd>
-            </div>
-          </dl>
-          <p>
-            Double-click anchors the camera to an asset. Left-drag to orbit and
-            scroll to zoom while it stays centered, even as it moves.
-            Right/middle-drag or WASD releases the anchor. Press H or Center
-            theater to reset the view.
-          </p>
-          <p>
-            Pause freezes simulation time and unit motion. Camera navigation
-            remains available. Terrain heights, depths and asset altitudes use
-            the same metre scale as horizontal distances. Tactical symbols keep
-            a readable screen size while zooming.
-          </p>
+      <div
+        className={`help-panel ${helpOpen ? "open" : ""}`}
+        aria-hidden={!helpOpen}
+        role="dialog"
+        aria-label="Navigation and controls"
+      >
+        <div className="popover-title">
+          <strong>Navigation & controls</strong>
+          <button
+            className="icon-button"
+            title="Close help"
+            onClick={() => setHelpOpen(false)}
+          >
+            <X size={14} />
+          </button>
         </div>
-      )}
+        <dl>
+          <div>
+            <dt>Orbit</dt>
+            <dd>Left-drag</dd>
+          </div>
+          <div>
+            <dt>Pan</dt>
+            <dd>Middle- or right-drag</dd>
+          </div>
+          <div>
+            <dt>Move across map</dt>
+            <dd>
+              <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Move down / up</dt>
+            <dd>
+              <kbd>Q</kbd> / <kbd>E</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Move faster</dt>
+            <dd>
+              Hold <kbd>Shift</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Zoom</dt>
+            <dd>Scroll or pinch toward cursor</dd>
+          </div>
+          <div>
+            <dt>Select / inspect</dt>
+            <dd>Click an asset</dd>
+          </div>
+          <div>
+            <dt>Clear selection</dt>
+            <dd>Click empty map space</dd>
+          </div>
+          <div>
+            <dt>Order selected asset</dt>
+            <dd>
+              Right-click map: move (aircraft orbit) · airfield: land · harbour:
+              dock · transport: embark
+            </dd>
+          </div>
+          <div>
+            <dt>Draw a route</dt>
+            <dd>
+              Route › Draw, click waypoints · <kbd>Enter</kbd> go · <kbd>⌫</kbd>{" "}
+              undo
+            </dd>
+          </div>
+          <div>
+            <dt>Move a waypoint</dt>
+            <dd>Drag it on the map (selected unit)</dd>
+          </div>
+          <div>
+            <dt>Measure range & bearing</dt>
+            <dd>Ruler on the map toolbar, click two points</dd>
+          </div>
+          <div>
+            <dt>Order a task group</dt>
+            <dd>Select the group, right-click the map: moves in formation</dd>
+          </div>
+          <div>
+            <dt>Blue / Red picture</dt>
+            <dd>Top bar: show only what one side has detected</dd>
+          </div>
+          <div>
+            <dt>Anchor & orbit asset</dt>
+            <dd>
+              Double-click or <kbd>F</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Release / restore anchor</dt>
+            <dd>
+              <kbd>Shift</kbd> + <kbd>F</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Find an asset</dt>
+            <dd>
+              <kbd>/</kbd> · ↑↓ select · Enter focus
+            </dd>
+          </div>
+          <div>
+            <dt>Previous / next asset</dt>
+            <dd>
+              <kbd>[</kbd> / <kbd>]</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Center theater / reset camera</dt>
+            <dd>
+              <kbd>H</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Top-down view</dt>
+            <dd>
+              <kbd>T</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Zoom in / out</dt>
+            <dd>
+              <kbd>+</kbd> / <kbd>−</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Run / pause</dt>
+            <dd>
+              <kbd>Space</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Step one second (paused)</dt>
+            <dd>
+              <kbd>.</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Speed 1× / 4× / 16×</dt>
+            <dd>
+              <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Toggle asset labels</dt>
+            <dd>
+              <kbd>L</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Toggle place names</dt>
+            <dd>
+              <kbd>Shift</kbd> + <kbd>L</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Grid square details</dt>
+            <dd>Click a square · hover details: button, bottom right</dd>
+          </div>
+          <div>
+            <dt>Routes / seabed</dt>
+            <dd>
+              <kbd>R</kbd> / <kbd>B</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Show / hide help</dt>
+            <dd>
+              <kbd>?</kbd>
+            </dd>
+          </div>
+          <div>
+            <dt>Close panel, then selection</dt>
+            <dd>
+              <kbd>Esc</kbd>
+            </dd>
+          </div>
+        </dl>
+        <p>
+          Double-click anchors the camera to an asset. Left-drag to orbit and
+          scroll to zoom while it stays centered, even as it moves.
+          Right/middle-drag or WASD releases the anchor. Press H or Center
+          theater to reset the view.
+        </p>
+        <p>
+          Pause freezes simulation time and unit motion. Camera navigation
+          remains available. Terrain heights, depths and asset altitudes use the
+          same metre scale as horizontal distances. Tactical symbols keep a
+          readable screen size while zooming.
+        </p>
+      </div>
       <input
         className="visually-hidden"
         type="file"

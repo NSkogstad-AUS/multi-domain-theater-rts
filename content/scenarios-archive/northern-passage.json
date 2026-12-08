@@ -1,0 +1,598 @@
+{
+  "schemaVersion": 1,
+  "id": "northern-passage",
+  "name": "Northern Passage",
+  "subtitle": "Taitung coast · combined-domain exercise",
+  "description": "A fictional coastal patrol exercise off the Taitung coast. Coordinate air observation, surface patrols, submerged surveys and coastal-hill support. Explore every platform in a shared 3D environment.",
+  "terrain": "taiwan-strait",
+  "startTimeUTC": "2026-06-01T06:00:00Z",
+  "camera": {
+    "position": [
+      99000,
+      -103500,
+      24000
+    ],
+    "target": [
+      80000,
+      -122500,
+      1500
+    ]
+  },
+  "assets": [
+    {
+      "id": "A-101",
+      "name": "KESTREL 01",
+      "type": "patrol-aircraft",
+      "team": "blue",
+      "position": [
+        73000,
+        -128500,
+        1800
+      ],
+      "route": [
+        [
+          72000,
+          -115500,
+          1800
+        ],
+        [
+          85000,
+          -114000,
+          1800
+        ],
+        [
+          90500,
+          -128500,
+          1800
+        ],
+        [
+          73000,
+          -128500,
+          1800
+        ]
+      ],
+      "heading": 15,
+      "loop": true
+    },
+    {
+      "id": "A-102",
+      "name": "KESTREL 02",
+      "type": "recon-uav",
+      "team": "blue",
+      "position": [
+        77500,
+        -120500,
+        1500
+      ],
+      "route": [
+        [
+          73500,
+          -115500,
+          1500
+        ],
+        [
+          82000,
+          -113000,
+          1500
+        ],
+        [
+          84500,
+          -120500,
+          1500
+        ],
+        [
+          77500,
+          -120500,
+          1500
+        ]
+      ],
+      "heading": 310,
+      "loop": true
+    },
+    {
+      "id": "A-103",
+      "name": "LIFT 03",
+      "type": "utility-helicopter",
+      "team": "blue",
+      "position": [
+        83500,
+        -118500,
+        600
+      ],
+      "route": [
+        [
+          85500,
+          -116500,
+          750
+        ],
+        [
+          88000,
+          -119500,
+          600
+        ],
+        [
+          83500,
+          -118500,
+          600
+        ]
+      ],
+      "heading": 40,
+      "loop": true
+    },
+    {
+      "id": "A-201",
+      "name": "TRACK 201",
+      "type": "patrol-aircraft",
+      "team": "red",
+      "position": [
+        90500,
+        -115500,
+        2300
+      ],
+      "route": [
+        [
+          89000,
+          -125500,
+          2300
+        ],
+        [
+          78000,
+          -128500,
+          2300
+        ],
+        [
+          77000,
+          -113500,
+          2300
+        ],
+        [
+          90500,
+          -115500,
+          2300
+        ]
+      ],
+      "heading": 190,
+      "loop": true
+    },
+    {
+      "id": "S-101",
+      "name": "NORD 01",
+      "type": "patrol-frigate",
+      "team": "blue",
+      "position": [
+        75000,
+        -129000,
+        0
+      ],
+      "route": [
+        [
+          73000,
+          -127000,
+          0
+        ],
+        [
+          78000,
+          -126000,
+          0
+        ],
+        [
+          84000,
+          -129000,
+          0
+        ],
+        [
+          75000,
+          -129000,
+          0
+        ]
+      ],
+      "heading": 315,
+      "loop": true
+    },
+    {
+      "id": "S-102",
+      "name": "HAVEN 02",
+      "type": "support-vessel",
+      "team": "blue",
+      "position": [
+        81000,
+        -131500,
+        0
+      ],
+      "route": [
+        [
+          84500,
+          -130000,
+          0
+        ],
+        [
+          82500,
+          -126500,
+          0
+        ],
+        [
+          78000,
+          -128500,
+          0
+        ],
+        [
+          81000,
+          -131500,
+          0
+        ]
+      ],
+      "heading": 40,
+      "loop": true
+    },
+    {
+      "id": "S-201",
+      "name": "TRACK 202",
+      "type": "patrol-frigate",
+      "team": "red",
+      "position": [
+        90500,
+        -131500,
+        0
+      ],
+      "route": [
+        [
+          89000,
+          -128000,
+          0
+        ],
+        [
+          84500,
+          -127000,
+          0
+        ],
+        [
+          87000,
+          -132500,
+          0
+        ],
+        [
+          90500,
+          -131500,
+          0
+        ]
+      ],
+      "heading": 340,
+      "loop": true
+    },
+    {
+      "id": "S-301",
+      "name": "COASTAL 07",
+      "type": "support-vessel",
+      "team": "neutral",
+      "position": [
+        70000,
+        -130500,
+        0
+      ],
+      "route": [
+        [
+          71500,
+          -125500,
+          0
+        ],
+        [
+          77500,
+          -127500,
+          0
+        ],
+        [
+          70000,
+          -130500,
+          0
+        ]
+      ],
+      "heading": 25,
+      "loop": true
+    },
+    {
+      "id": "U-101",
+      "name": "DEEP 01",
+      "type": "patrol-submarine",
+      "team": "blue",
+      "position": [
+        76000,
+        -133000,
+        -160
+      ],
+      "route": [
+        [
+          72000,
+          -131500,
+          -150
+        ],
+        [
+          75500,
+          -127000,
+          -100
+        ],
+        [
+          81000,
+          -129000,
+          -140
+        ],
+        [
+          76000,
+          -133000,
+          -160
+        ]
+      ],
+      "heading": 290,
+      "loop": true
+    },
+    {
+      "id": "U-102",
+      "name": "SURVEY 02",
+      "type": "survey-uuv",
+      "team": "blue",
+      "position": [
+        83500,
+        -125500,
+        -55
+      ],
+      "route": [
+        [
+          85000,
+          -126000,
+          -65
+        ],
+        [
+          85000,
+          -127500,
+          -80
+        ],
+        [
+          83000,
+          -127500,
+          -80
+        ],
+        [
+          83500,
+          -125500,
+          -55
+        ]
+      ],
+      "heading": 140,
+      "loop": true
+    },
+    {
+      "id": "U-201",
+      "name": "TRACK 203",
+      "type": "patrol-submarine",
+      "team": "red",
+      "position": [
+        89000,
+        -133500,
+        -180
+      ],
+      "route": [
+        [
+          91000,
+          -129500,
+          -150
+        ],
+        [
+          85500,
+          -128500,
+          -160
+        ],
+        [
+          89000,
+          -133500,
+          -180
+        ]
+      ],
+      "heading": 20,
+      "loop": true
+    },
+    {
+      "id": "G-101",
+      "name": "RIDGE 01",
+      "type": "recon-vehicle",
+      "team": "blue",
+      "position": [
+        76000,
+        -118500,
+        0
+      ],
+      "route": [
+        [
+          76500,
+          -118000,
+          0
+        ],
+        [
+          77000,
+          -118500,
+          0
+        ],
+        [
+          76500,
+          -119000,
+          0
+        ],
+        [
+          76000,
+          -118500,
+          0
+        ]
+      ],
+      "heading": 35,
+      "loop": true
+    },
+    {
+      "id": "G-102",
+      "name": "RIDGE 02",
+      "type": "recon-vehicle",
+      "team": "blue",
+      "position": [
+        80000,
+        -118000,
+        0
+      ],
+      "route": [
+        [
+          80500,
+          -117500,
+          0
+        ],
+        [
+          80800,
+          -118500,
+          0
+        ],
+        [
+          80000,
+          -118000,
+          0
+        ]
+      ],
+      "heading": 20,
+      "loop": true
+    },
+    {
+      "id": "G-103",
+      "name": "WATCH NORTH",
+      "type": "field-station",
+      "team": "blue",
+      "position": [
+        78500,
+        -116000,
+        0
+      ],
+      "route": [],
+      "heading": 0,
+      "loop": true
+    },
+    {
+      "id": "G-104",
+      "name": "FIELD COMMAND",
+      "type": "field-station",
+      "team": "blue",
+      "position": [
+        75500,
+        -118500,
+        0
+      ],
+      "route": [],
+      "heading": 0,
+      "loop": true
+    },
+    {
+      "id": "G-201",
+      "name": "RIDGE EAST",
+      "type": "field-station",
+      "team": "red",
+      "position": [
+        73500,
+        -115000,
+        0
+      ],
+      "route": [],
+      "heading": 0,
+      "loop": true
+    }
+  ],
+  "labels": [
+    {
+      "name": "COASTAL HILLS",
+      "position": [
+        80000,
+        -116500,
+        650
+      ]
+    },
+    {
+      "name": "OUTER CHANNEL",
+      "position": [
+        82500,
+        -131000,
+        0
+      ]
+    },
+    {
+      "name": "WESTERN APPROACH",
+      "position": [
+        70000,
+        -127000,
+        0
+      ]
+    },
+    {
+      "name": "EASTERN SHELF",
+      "position": [
+        88000,
+        -116000,
+        500
+      ]
+    }
+  ],
+  "features": [
+    {
+      "name": "Ridge exercise track",
+      "kind": "road",
+      "points": [
+        [
+          75500,
+          -118500,
+          0
+        ],
+        [
+          76000,
+          -118500,
+          0
+        ],
+        [
+          76500,
+          -118000,
+          0
+        ],
+        [
+          77000,
+          -118500,
+          0
+        ],
+        [
+          76500,
+          -119000,
+          0
+        ],
+        [
+          76000,
+          -118500,
+          0
+        ]
+      ]
+    },
+    {
+      "name": "Observation track",
+      "kind": "road",
+      "points": [
+        [
+          80000,
+          -118000,
+          0
+        ],
+        [
+          80500,
+          -117500,
+          0
+        ],
+        [
+          80800,
+          -118500,
+          0
+        ],
+        [
+          80000,
+          -118000,
+          0
+        ]
+      ]
+    }
+  ]
+}

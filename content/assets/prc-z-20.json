@@ -1,0 +1,23 @@
+{
+  "id": "prc-z-20",
+  "name": "Z-20",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 83,
+  "cruiseSpeed": 75,
+  "acceleration": 5,
+  "turnRate": 30,
+  "climbRate": 10,
+  "clearance": 60,
+  "endurance": 9000,
+  "dimensions": [
+    19.8,
+    16.4,
+    5.4
+  ],
+  "sensorRange": 3500,
+  "dynamics": {
+    "airframe": "rotary"
+  },
+  "description": "Medium utility helicopter (Black Hawk class); Z-20F naval variant for anti-submarine work."
+}

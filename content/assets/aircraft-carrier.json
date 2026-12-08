@@ -1,0 +1,18 @@
+{
+  "id": "aircraft-carrier",
+  "name": "Aircraft carrier",
+  "domain": "surface",
+  "maxSpeed": 15,
+  "cruiseSpeed": 10,
+  "acceleration": 0.15,
+  "turnRate": 1.5,
+  "clearance": 14,
+  "endurance": 1209600,
+  "dimensions": [
+    305,
+    75,
+    60
+  ],
+  "sensorRange": 15000,
+  "description": "Fictional large-deck carrier. Fits only commercial ports and naval bases."
+}

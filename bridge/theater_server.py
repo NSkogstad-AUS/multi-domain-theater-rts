@@ -79,7 +79,7 @@ class TheaterGateway(RecordedGateway):
 def arguments():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--port',type=int,default=8765)
-    p.add_argument('--scenario',default='northern-passage')
+    p.add_argument('--scenario',default='taiwan-strait')
     p.add_argument('--log',default=str(ROOT/'logs'/f'theater-{time.time_ns()}.jsonl'))
     p.add_argument('--replay')
     p.add_argument('--speed',type=float,default=1)

@@ -1,0 +1,46 @@
+{
+  "fps-115": {
+    "src": "/radars/fps-115.jpg",
+    "caption": "Leshan station photographed from Guanwu in 2020. Historical site photograph.",
+    "author": "Rick888chen",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:%E6%A8%82%E5%B1%B1%E9%9B%B7%E9%81%94%E7%AB%99%EF%BC%88%E6%94%9D%E6%96%BC%E8%A7%80%E9%9C%A7%E5%9C%8B%E5%AE%B6%E5%85%AC%E5%9C%92%EF%BC%89.jpg",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/%E6%A8%82%E5%B1%B1%E9%9B%B7%E9%81%94%E7%AB%99%EF%BC%88%E6%94%9D%E6%96%BC%E8%A7%80%E9%9C%A7%E5%9C%8B%E5%AE%B6%E5%85%AC%E5%9C%92%EF%BC%89.jpg/960px-%E6%A8%82%E5%B1%B1%E9%9B%B7%E9%81%94%E7%AB%99%EF%BC%88%E6%94%9D%E6%96%BC%E8%A7%80%E9%9C%A7%E5%9C%8B%E5%AE%B6%E5%85%AC%E5%9C%92%EF%BC%89.jpg",
+    "sha256": "3e40f5e65d33d0a55a4e6547e54a8c3cf56c36bc0ea9d63f6495cdb9ca5be86c",
+    "changes": "Wikimedia thumbnail, scaled to fit; no local image edits. Source attribution embedded in metadata; image pixels unchanged."
+  },
+  "fps-117": {
+    "src": "/radars/fps-117.jpg",
+    "caption": "FPS-117 engineering facility at Hill AFB, Utah, 2019. US reference installation; not this Taiwan station. The radome hides the antenna.",
+    "author": "Todd Cromar / U.S. Air Force",
+    "license": "Public domain (US federal work)",
+    "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Copyright_rules_by_territory/United_States#Federal_government_works",
+    "source": "https://commons.wikimedia.org/wiki/File:191120-F-LS255-0001.jpg",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5c/191120-F-LS255-0001.jpg/960px-191120-F-LS255-0001.jpg",
+    "sha256": "2aebd1648fae503fc9154a6d44448c5d2034444867a0cea08cbbf6f3a549bc8c",
+    "changes": "Wikimedia thumbnail, scaled to fit; no local image edits. Source attribution embedded in metadata; image pixels unchanged."
+  },
+  "tps-75v": {
+    "src": "/radars/tps-75v.jpg",
+    "caption": "AN/TPS-75 at Northern Strike, Michigan, 2015. US model-family reference; Taiwan configuration may differ.",
+    "author": "Ryan Zeski / U.S. Air National Guard",
+    "license": "Public domain (US federal work)",
+    "licenseUrl": "https://commons.wikimedia.org/wiki/Commons:Copyright_rules_by_territory/United_States#Federal_government_works",
+    "source": "https://commons.wikimedia.org/wiki/File:Northern_Strike_15_150729-Z-FN720-011.jpg",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/0/04/Northern_Strike_15_150729-Z-FN720-011.jpg",
+    "sha256": "7c442c46b5aa92d832a7c9e69d0ab94cad2c7fd2a4a16e3b03ed3f3c625542eb",
+    "changes": "Unmodified original. Source attribution embedded in metadata; image pixels unchanged."
+  },
+  "hr-3000": {
+    "src": "/radars/hr-3000.jpg",
+    "caption": "HADR installation at Uedemer Hochwald, Germany, 2011. Reference installation; not Songshan.",
+    "author": "Hans-Martin Scheibner",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Rundsuchradar_HADR_%28Hughes_Air_Defence_Radar%29_-_Hochwald_bei_Xanten-Marienbaum_%28Labbecker_Stra%C3%9Fe%29-hms%281%29.jpg",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Rundsuchradar_HADR_%28Hughes_Air_Defence_Radar%29_-_Hochwald_bei_Xanten-Marienbaum_%28Labbecker_Stra%C3%9Fe%29-hms%281%29.jpg",
+    "sha256": "b35573e649dccbc50b808bc1fbd4d771fe41b8239e8b3d7b8b703bad34f6c44a",
+    "changes": "Unmodified original. Source attribution embedded in metadata; image pixels unchanged."
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "prc-kj-500",
+  "name": "KJ-500",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 185,
+  "cruiseSpeed": 160,
+  "acceleration": 5,
+  "turnRate": 7,
+  "climbRate": 10,
+  "clearance": 300,
+  "endurance": 36000,
+  "dimensions": [
+    36,
+    38,
+    11.2
+  ],
+  "sensorRange": 200000,
+  "description": "Y-9-based airborne early warning aircraft with a fixed three-face AESA dome. Shown capped at 200 km."
+}

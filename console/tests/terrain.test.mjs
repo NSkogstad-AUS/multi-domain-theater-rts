@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";
+import { gunzipSync, gzipSync } from "node:zlib";
 import test from "node:test";
 import * as THREE from "three";
 import { transformWithEsbuild } from "vite";
@@ -24,16 +25,26 @@ const styleCode = (
   await transformWithEsbuild(styleSource, "ContourStyle.ts", { loader: "ts" })
 ).code;
 const styleUrl = `data:text/javascript;base64,${Buffer.from(styleCode).toString("base64")}`;
+const tilesSource = await readFile(
+  new URL("../src/scene/heightTiles.ts", import.meta.url),
+  "utf8",
+);
+const tilesCode = (
+  await transformWithEsbuild(tilesSource, "heightTiles.ts", { loader: "ts" })
+).code;
+const tilesUrl = `data:text/javascript;base64,${Buffer.from(tilesCode).toString("base64")}`;
+const { decodeHeights } = await import(tilesUrl);
 const { TerrainPyramid, applyLowland } = await import(
-  `data:text/javascript;base64,${Buffer.from(code.replace('from "three"', `from ${JSON.stringify(threeUrl)}`).replace('from "./ContourStyle"', `from ${JSON.stringify(styleUrl)}`)).toString("base64")}`
+  `data:text/javascript;base64,${Buffer.from(code.replace('from "three"', `from ${JSON.stringify(threeUrl)}`).replace('from "./ContourStyle"', `from ${JSON.stringify(styleUrl)}`).replace('from "./heightTiles"', `from ${JSON.stringify(tilesUrl)}`)).toString("base64")}`
 );
 const manifest = {
-  version: 1,
+  version: 2,
   segments: 8,
   maxLevel: 1,
   widthMeters: 64,
   heightMeters: 64,
   sampleSpacingMeters: 4,
+  heightStep: 0.5,
   revision: "test",
   tileRoot: "/test",
   minElevation: -100,
@@ -88,11 +99,18 @@ test("detail geometry preserves heights and retains a valid triangle beside miss
 test("LOD keeps parent coverage until every replacement tile is ready", async () => {
   const oldFetch = globalThis.fetch,
     pending = new Map();
-  const bytes = new Float32Array(81).fill(10).buffer;
+  // A flat 10 m tile: 20 steps at the corner, zero residual everywhere else.
+  const residual = new Int16Array(81);
+  residual[0] = 20;
+  const zipped = gzipSync(new Uint8Array(residual.buffer));
+  const bytes = zipped.buffer.slice(
+    zipped.byteOffset,
+    zipped.byteOffset + zipped.byteLength,
+  );
   globalThis.fetch = (url, options) =>
     url.endsWith("/lowland.json")
       ? Promise.resolve(new Response(null, { status: 404 }))
-      : url === "/test/0/0-0.f32"
+      : url === "/test/0/0-0.h16.gz"
         ? Promise.resolve(new Response(bytes.slice(0)))
         : new Promise((resolve, reject) => {
             pending.set(url, resolve);
@@ -286,4 +304,28 @@ test("lowland mask lifts only marked below-zero samples, at every LOD", () => {
   mask[2 * columns + 2] = 1;
   applyLowland(root, mask, columns, { level: 0, x: 0, y: 0 }, 2, 1, 2);
   assert.equal(root[4], 2, "coarse tiles hit every 2nd finest sample");
+});
+
+test("height tiles decode wrapping residuals and match the Python encoder", async () => {
+  // 2×2 grid [30000, -30000; 0, 0] steps: residuals -60000 and 60000 wrap in 16 bits.
+  const residual = Int16Array.from([30000, -60000, -30000, 60000]);
+  assert.deepEqual(
+    [...decodeHeights(residual.buffer, 2, 0.5)],
+    [15000, -15000, 0, 0],
+  );
+  assert.throws(() => decodeHeights(new ArrayBuffer(6), 2, 0.5), /size/);
+  // A tile written by tools/height_tiles.py stays inside the manifest's range.
+  const pack = new URL("../../content/terrains/taiwan-strait/", import.meta.url);
+  const detail = JSON.parse(await readFile(new URL("detail/manifest.json", pack), "utf8"));
+  const raw = gunzipSync(
+    await readFile(new URL(`detail/${detail.revision}/0/0-0.h16.gz`, pack)),
+  );
+  const heights = decodeHeights(
+    raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength),
+    detail.segments + 1,
+    detail.heightStep,
+  );
+  const step = detail.heightStep;
+  assert.ok(heights.every((h) => h >= detail.minElevation - step && h <= detail.maxElevation + step));
+  assert.ok(heights.some((h) => h < -1000) && heights.some((h) => h > 1000), "sea and mountains both present");
 });

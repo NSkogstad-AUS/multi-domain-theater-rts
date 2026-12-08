@@ -1,0 +1,20 @@
+{
+  "id": "prc-y-20",
+  "name": "Y-20 Kunpeng",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 255,
+  "cruiseSpeed": 220,
+  "acceleration": 4,
+  "turnRate": 4,
+  "climbRate": 10,
+  "clearance": 300,
+  "endurance": 36000,
+  "dimensions": [
+    47,
+    50,
+    15
+  ],
+  "sensorRange": 2000,
+  "description": "PLAAF strategic airlifter, 66 t payload. Needs an air base or large airport."
+}

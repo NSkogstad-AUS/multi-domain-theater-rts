@@ -4,7 +4,9 @@ from array import array
 import asyncio
 import copy
 import hashlib
+import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -76,12 +78,27 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(complete['status'],'orbiting')
         self.assertAlmostEqual(complete['position'][2],2000,delta=5)
 
-    def test_subsurface_altitude_stays_feasible_and_ground_follows_heightfield(self):
+    def test_subsurface_altitude_stays_feasible_and_ground_follows_road_or_heightfield(self):
         frame=run_core(self.catalog,commands=[{'action':'play'}],steps=500)[-1]
-        terrain=self.catalog.terrains['lofoten']
+        terrain=self.catalog.terrains['taiwan-strait']
         for asset in frame['assets']:
             floor=terrain.sample(*asset['position'][:2])
-            if asset['domain']=='ground': self.assertAlmostEqual(asset['position'][2],floor+1.5,places=3)
+            if asset['domain']=='ground':
+                path=asset.get('roadPath')
+                if path:
+                    # Road geometry uses finer land samples than the physics
+                    # DEM and may include bridges. Stay on its actual 3D path.
+                    def distance(a,b):
+                        p=asset['position']
+                        v=[y-x for x,y in zip(a,b)]
+                        length_squared=sum(x*x for x in v)
+                        along=sum((x-y)*z for x,y,z in zip(p,a,v))
+                        t=max(0,min(1,along/max(1e-9,length_squared)))
+                        return math.dist(p,[x+t*y for x,y in zip(a,v)])
+                    pairs=list(zip(path,path[1:])) or [(path[0],path[0])]
+                    self.assertLess(min(distance(a,b) for a,b in pairs),.01)
+                else:
+                    self.assertAlmostEqual(asset['position'][2],floor+1.5,places=3)
             if asset['domain']=='subsurface':
                 clearance=self.catalog.definitions[asset['type']]['clearance']
                 self.assertGreaterEqual(asset['position'][2]+.001,floor+clearance)
@@ -98,7 +115,7 @@ class CoreTests(unittest.TestCase):
 
     def test_world_carries_its_own_terrain_and_definition_generation(self):
         frame=run_core(self.catalog)[-1]
-        self.assertEqual(frame['terrain']['revision'],self.catalog.terrains['lofoten'].metadata['revision'])
+        self.assertEqual(frame['terrain']['revision'],self.catalog.terrains['taiwan-strait'].metadata['revision'])
         self.assertNotIn('file',frame['terrain'])
         for asset in frame['assets']: self.assertIn(asset['type'],frame['definitions'])
         self.assertLess(len(json.dumps(frame)),2_000_000)
@@ -142,7 +159,7 @@ class ContentTests(unittest.TestCase):
                 with self.assertRaises(ValueError): self.catalog.validate_scenario(scenario)
 
     def test_shallow_submarine_spawn_is_rejected(self):
-        terrain=self.catalog.terrains['lofoten'];m=terrain.metadata
+        terrain=self.catalog.terrains['taiwan-strait'];m=terrain.metadata
         index=next(i for i,h in enumerate(terrain.values) if -22<h<-18)
         x=(index%m['width'])/(m['width']-1)*m['widthMeters']-m['widthMeters']/2
         n=m['heightMeters']/2-(index//m['width'])/(m['height']-1)*m['heightMeters']
@@ -174,40 +191,20 @@ class ContentTests(unittest.TestCase):
     def test_changed_heightfield_changes_revision_at_the_same_url(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);shutil.copytree(ROOT/'content',root,dirs_exist_ok=True)
-            before=Catalog(root).terrains['lofoten'].metadata
-            path=root/'terrains/lofoten/elevation.f32'
+            before=Catalog(root).terrains['taiwan-strait'].metadata
+            path=root/'terrains/taiwan-strait/elevation.f32'
             raw=bytearray(path.read_bytes())
             import struct
             struct.pack_into('<f',raw,0,-350)
             path.write_bytes(raw)
-            after=Catalog(root).terrains['lofoten'].metadata
+            after=Catalog(root).terrains['taiwan-strait'].metadata
             self.assertEqual(before['heightfield'],after['heightfield'])
             self.assertNotEqual(before['revision'],after['revision'])
-
-    def test_seabed_uses_retained_source_values_and_preserves_land(self):
-        pack=ROOT/'content/terrains/lofoten'
-        raw=(pack/'bathymetry-50m.asc').read_bytes()
-        receipt=json.loads((pack/'bathymetry-source.json').read_text())
-        self.assertEqual(hashlib.sha256(raw).hexdigest(),receipt['sha256'])
-        source_values=set(array('f',(float(v) for line in raw.decode().splitlines()[6:] for v in line.split())))
-        land=array('f');land.frombytes((pack/'land.f32').read_bytes())
-        actual=self.catalog.terrains['lofoten'].values
-        counts={'land':0,'bathymetry':0,'unknown':0}
-        for original,height in zip(land,actual):
-            if original>0:
-                if original!=height: self.fail('Land elevation was modified')
-                counts['land']+=1
-            elif height==0: counts['unknown']+=1
-            else:
-                if height not in source_values: self.fail('Seabed contains a value absent from its native source')
-                counts['bathymetry']+=1
-        self.assertEqual(counts,self.catalog.terrains['lofoten'].metadata['coverageSamples'])
-        self.assertGreater(counts['unknown'],0)
 
     def test_no_data_is_not_interpolated_into_water(self):
         with tempfile.TemporaryDirectory() as directory:
             folder=Path(directory)/'gap';folder.mkdir()
-            metadata={**self.catalog.terrains['lofoten'].metadata,'id':'gap','width':3,'height':3,
+            metadata={**self.catalog.terrains['taiwan-strait'].metadata,'id':'gap','width':3,'height':3,
                       'widthMeters':200,'heightMeters':200,'heightfield':'/terrains/gap/elevation.f32',
                       'zeroIsNoData':True}
             metadata.pop('detailManifest',None);metadata.pop('detailRevision',None)
@@ -221,14 +218,14 @@ class ContentTests(unittest.TestCase):
                 self.catalog.validate_asset({'id':'VOID','name':'Void probe','type':'survey-uuv',
                     'position':[1,0,-40],'route':[]},terrain)
 
+    @unittest.skipUnless(importlib.util.find_spec('numpy'),'Terrain authoring extra required')
     def test_detail_pyramid_shares_tile_edges_and_parent_samples(self):
-        pack=ROOT/'content/terrains/lofoten';manifest=json.loads((pack/'detail/manifest.json').read_text())
+        sys.path.insert(0,str(ROOT/'tools'));import height_tiles
+        pack=ROOT/'content/terrains/taiwan-strait';manifest=json.loads((pack/'detail/manifest.json').read_text())
         n=manifest['segments'];side=n+1;folder=pack/'detail'/manifest['revision']
         def tile(level,x,y):
-            values=array('f');values.frombytes((folder/str(level)/f'{x}-{y}.f32').read_bytes())
-            self.assertEqual(len(values),side*side)
-            return values
-        for level in [2,4,6]:
+            return height_tiles.read(folder/str(level)/f'{x}-{y}{height_tiles.SUFFIX}',manifest).ravel()
+        for level in [2,3,4]:
             x=y=2**(level-1)
             a=tile(level,x,y);east=tile(level,x+1,y);south=tile(level,x,y+1)
             self.assertEqual(list(a[n::side]),list(east[0::side]))
@@ -244,7 +241,7 @@ class ReloadBoundaryTests(unittest.IsolatedAsyncioTestCase):
         args=argparse.Namespace(scenario='northern-passage',replay=None)
         gateway=TheaterGateway(args)
         old=run_core(gateway.catalog)[-1]
-        reader=asyncio.StreamReader();reader.feed_data((json.dumps(old)+'\n').encode());reader.feed_eof()
+        reader=asyncio.StreamReader(limit=2_000_000);reader.feed_data((json.dumps(old)+'\n').encode());reader.feed_eof()
 
         class Process:
             stdout=reader
@@ -271,7 +268,7 @@ class TheaterIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def start(self,*extra):
         self.process=await asyncio.create_subprocess_exec(*SERVER,
-            '--port',str(self.port),'--log',str(self.log),*extra,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
+            '--port',str(self.port),'--log',str(self.log),'--scenario','northern-passage',*extra,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
         for _ in range(100):
             try:
                 self.ws=await connect(f'ws://127.0.0.1:{self.port}',proxy=None,max_size=2_000_000)

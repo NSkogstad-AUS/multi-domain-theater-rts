@@ -11,6 +11,40 @@ export type AssetDefinition = {
   sensorRange: number;
   clearance: number;
   description: string;
+  /** Vehicle slots on a transport; amphibious ones land them on a beach. */
+  cargo?: number;
+  amphibious?: boolean;
+  /** "ROC" (Taiwan) or "PRC" (China); absent for generic platforms. */
+  operator?: string;
+  dynamics?: { airframe?: "fixed-wing" | "rotary" };
+  weapons?: Weapon[];
+};
+/** A launcher: planning range (m), mean speed (m/s), kill chance, rounds left. */
+export type Weapon = {
+  name: string;
+  kind: "sam" | "aam" | "anti-ship";
+  range: number;
+  speed: number;
+  pk: number;
+  rounds: number;
+};
+export type Missile = {
+  id: number;
+  team: Team;
+  kind: Weapon["kind"];
+  position: Position;
+  target: string;
+};
+/** An airfield, heliport or harbour (the place's id), sized by rule. */
+export type Facility = {
+  id: string;
+  name: string;
+  kind: "airfield" | "heliport" | "port";
+  class: string;
+  position: Position;
+  slots: number;
+  maxLength: number;
+  depth: number;
 };
 export type AssetSpec = {
   id: string;
@@ -22,8 +56,11 @@ export type AssetSpec = {
   speed?: number;
   route?: Position[];
   loop?: boolean;
+  /** Task group name; members move and take orders together. */
+  group?: string | null;
 };
 export type Asset = AssetSpec & {
+  weapons?: Weapon[];
   domain: Domain;
   speed: number;
   heading: number;
@@ -34,6 +71,10 @@ export type Asset = AssetSpec & {
   holding: boolean;
   waypoint: number;
   route: Position[];
+  /** Planned mapped-road geometry; route retains the user's destination waypoints. */
+  roadPath?: Position[];
+  /** Index of the next roadPath point; earlier points are already driven. */
+  roadCursor?: number;
   /** Ground-relative [east, north, up] m/s. Absent from older gateways. */
   velocity?: Position;
   /** Degrees: nose-up and right-wing-down positive. */
@@ -41,6 +82,12 @@ export type Asset = AssetSpec & {
   roll?: number;
   /** Propulsion demand 0–1. */
   throttle?: number;
+  /** Facility parked at, alongside or heading for. */
+  base?: string | null;
+  /** Transport a ground unit is aboard. */
+  carrier?: string | null;
+  /** Sides holding a contact on this unit: bit 1 blue, bit 2 red. */
+  detected?: number;
 };
 /** Per-tick asset state; merged onto the last full world frame. */
 export type AssetMotion = Pick<
@@ -56,7 +103,20 @@ export type AssetMotion = Pick<
   | "status"
   | "holding"
   | "waypoint"
+  | "detected"
 >;
+export type RadarModelReport = {
+  id: string;
+  name: string;
+  aliases: string[];
+  role: string;
+  mobility: "fixed" | "transportable" | "unspecified";
+  modelNote?: string;
+  status: "documented" | "reported" | "historical" | "conflicting";
+  date: string;
+  sources: { name: string; url: string }[];
+  note?: string;
+};
 export type ReferencePlace = {
   id?: string;
   name: string;
@@ -82,6 +142,15 @@ export type ReferencePlace = {
   relatedSourceUrl?: string;
   relatedSourceName?: string;
   description?: string;
+  /** Public fixed-radar reference, independent of exercise sensor coverage. */
+  radar?: {
+    antennaType: "phased-array" | "unspecified";
+    role: string;
+    sources: { name: string; url: string }[];
+    models: RadarModelReport[];
+    placementNote?: string;
+    note?: string;
+  };
 };
 export type HarbourSpec = {
   id: string;
@@ -135,6 +204,22 @@ export type Scenario = {
   description: string;
   terrain: string;
   startTimeUTC: string;
+  environment?: {
+    wind?: { speed: number; from: number };
+    current?: { speed: number; toward: number };
+    seaState?: number;
+    /** Display-only measurements from tools/import_environment.py. */
+    observed?: Record<string, number>;
+    /** `grid`: per-cell weather file in the terrain pack. */
+    source?: {
+      name?: string;
+      time?: string;
+      grid?: string;
+      /** Local manifest of satellite cloud-mask, height and optical-depth observations. */
+      clouds?: string;
+      position?: [number, number];
+    };
+  };
   view?: { bathymetry?: boolean; contours?: boolean };
   harbour?: HarbourSpec;
   camera?: { position: Position; target: Position };
@@ -166,6 +251,8 @@ export type TerrainMetadata = {
   verticalReference?: string;
   zeroIsNoData?: boolean;
   detailManifest?: string;
+  /** Optional sourced building coverage supplement, separate from road geometry. */
+  buildingManifest?: string;
   detailRevision?: string;
   landDetailSpacingMeters?: number;
   landSourceName?: string;
@@ -179,6 +266,7 @@ export type TerrainPyramid = {
   widthMeters: number;
   heightMeters: number;
   sampleSpacingMeters: number;
+  heightStep: number;
   revision: string;
   zeroIsNoData?: boolean;
   contourLevels?: number[];
@@ -206,12 +294,16 @@ export type World = {
   harbour?: HarbourState;
   assets: Asset[];
   definitions: Record<string, AssetDefinition>;
+  facilities?: Facility[];
   catalog: ScenarioSummary[];
   terrain: TerrainMetadata;
   sensor_time: number;
   sent_at: number;
   replay: boolean;
   events: { time: number; text: string }[];
+  missiles?: Missile[];
+  /** Sim-time span a seek can return to: [oldest saved state, now]. */
+  history?: [number, number];
 };
 export type ViewOptions = {
   labels: boolean;
@@ -226,8 +318,26 @@ export type ViewOptions = {
   ports: boolean;
   militarySites: boolean;
   threats: boolean;
+  /** Persistent blue Taiwan station planning rings, independent of selection. */
+  friendlyRadarRings: boolean;
+  /** Sweep the selected radar's beam; off keeps the map still. */
+  radarSweep: boolean;
+  /** Hover a grid square for its weather; click to select it. */
+  gridInspect: boolean;
+  /** One weather overlay at a time, or none. */
+  weather: WeatherLayerId | null;
   domains: Record<Domain, boolean>;
+  /** Whose picture the map shows: everything, or what one side has detected. */
+  viewSide: ViewSide;
 };
+export const WEATHER_LAYER_IDS = [
+  "wind",
+  "current",
+  "waves",
+  "cloud",
+  "sst",
+] as const;
+export type WeatherLayerId = (typeof WEATHER_LAYER_IDS)[number];
 /** Motion frames carry only per-tick fields while static content is unchanged. */
 export type WorldMotion = Pick<
   World,
@@ -242,6 +352,8 @@ export type WorldMotion = Pick<
   | "rate"
   | "harbour"
   | "events"
+  | "missiles"
+  | "history"
   | "sensor_time"
   | "sent_at"
   | "replay"
@@ -341,3 +453,15 @@ export function geographic(terrain: TerrainMetadata, position: Position) {
       (111320 * Math.cos((terrain.center.latitude * Math.PI) / 180));
   return { latitude, longitude };
 }
+
+export type ViewSide = "all" | "blue" | "red";
+export const SIDE_BIT: Record<Team, number> = { blue: 1, red: 2, neutral: 0 };
+/** Whether `side` sees this unit: its own and neutral units, else a contact. */
+export const visibleTo = (
+  a: Pick<Asset, "team" | "detected">,
+  side: ViewSide,
+) =>
+  side === "all" ||
+  a.team === side ||
+  a.team === "neutral" ||
+  ((a.detected ?? 0) & SIDE_BIT[side]) !== 0;

@@ -1,0 +1,20 @@
+{
+  "id": "prc-wz-7",
+  "name": "WZ-7 Soaring Dragon",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 210,
+  "cruiseSpeed": 180,
+  "acceleration": 4,
+  "turnRate": 8,
+  "climbRate": 12,
+  "clearance": 500,
+  "endurance": 36000,
+  "dimensions": [
+    14.3,
+    24.9,
+    5.4
+  ],
+  "sensorRange": 150000,
+  "description": "High-altitude long-endurance reconnaissance UAV. Regularly observed operating near Taiwan."
+}

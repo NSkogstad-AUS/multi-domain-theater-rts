@@ -1,25 +1,42 @@
 import * as THREE from "three";
-import { CONTOUR_STYLES } from "./ContourStyle";
+import { CONTOUR_STYLES, LIGHT_CONTOUR_STYLES } from "./ContourStyle";
 import type { TerrainMetadata } from "../simulation/types";
 
 type Path = { level: number; span: number; points: [number, number][] };
 export function depthContourLimit(level: number, span: number) {
   const depth = Math.abs(level);
   const depthLimit =
-    depth <= 50
-      ? 100
-      : depth <= 100
-        ? 180
-        : depth <= 200
-          ? 400
-          : depth <= 500
-            ? 1000
-            : Infinity;
+    depth <= 10
+      ? 160
+      : depth <= 30
+        ? 450
+        : depth === 50
+          ? 1400
+          : depth === 100
+            ? 1800
+            : depth <= 200
+              ? 900
+              : depth <= 500
+                ? 1000
+                : Infinity;
   return Math.min(
     depthLimit,
     2 ** Math.floor(Math.log2(Math.max(1, span))) / 16,
   );
 }
+
+export function majorDepthContour(level: number) {
+  return (
+    [50, 100, 200, 500].includes(Math.abs(level)) || Math.abs(level) >= 1000
+  );
+}
+
+type DepthLabel = {
+  point: THREE.Vector3;
+  level: number;
+  limit: number;
+  element: HTMLSpanElement;
+};
 
 // Continuous, source-derived chart paths. The surface view charts depths on
 // the ocean; the cutaway places the same paths at their physical elevations.
@@ -28,12 +45,22 @@ export class SeabedContours {
   ready = false;
   private enabled = true;
   private cutaway = false;
+  private light = false;
+  private labels: HTMLDivElement | null = null;
+  private depthLabels: DepthLabel[] = [];
   private abort = new AbortController();
   constructor(
     metadata: TerrainMetadata,
     private onReady: () => void,
     private clip: <T extends THREE.Material>(material: T) => T,
+    overlay?: HTMLElement,
   ) {
+    if (overlay) {
+      this.labels = document.createElement("div");
+      this.labels.className = "seabed-contour-labels";
+      this.labels.setAttribute("aria-hidden", "true");
+      overlay.appendChild(this.labels);
+    }
     void this.load(metadata);
   }
   private async load(metadata: TerrainMetadata) {
@@ -103,25 +130,81 @@ export class SeabedContours {
         "position",
         new THREE.Float32BufferAttribute(points, 3),
       );
-      const major = Math.abs(level) >= 1000;
+      const major = majorDepthContour(level);
       const material = this.clip(
         new THREE.LineBasicMaterial({
-          ...CONTOUR_STYLES[major ? 4 : 2],
+          ...(this.light ? LIGHT_CONTOUR_STYLES : CONTOUR_STYLES)[
+            major ? 4 : 2
+          ],
           transparent: true,
           depthWrite: false,
+          userData: { terrainContour: major ? 4 : 2 },
         }),
       );
       const line = new THREE.LineSegments(geometry, material);
-      line.userData = { level, limit };
+      line.userData = { level, limit, contour: major ? 4 : 2 };
       line.renderOrder = 3;
       this.group.add(line);
     }
+    if (this.labels) {
+      const perLevel = new Map<number, Path[]>();
+      for (const path of paths) {
+        if (
+          !Number.isFinite(path.level) ||
+          path.level >= 0 ||
+          !majorDepthContour(path.level) ||
+          !Number.isFinite(path.span) ||
+          path.span < 25000 ||
+          !Array.isArray(path.points) ||
+          path.points.length < 2 ||
+          !path.points.every(
+            (p) =>
+              Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
+          )
+        )
+          continue;
+        const candidates = perLevel.get(path.level) ?? [];
+        candidates.push(path);
+        perLevel.set(path.level, candidates);
+      }
+      for (const [level, candidates] of perLevel) {
+        for (const path of candidates
+          .sort((a, b) => b.span - a.span)
+          .slice(0, 6)) {
+          const [east, north] = path.points[Math.floor(path.points.length / 2)];
+          const element = document.createElement("span");
+          element.className = "seabed-contour-label";
+          element.textContent = `${Math.abs(level).toLocaleString()} m`;
+          element.hidden = true;
+          this.labels.appendChild(element);
+          this.depthLabels.push({
+            point: new THREE.Vector3(east, 0, -north),
+            level,
+            limit: depthContourLimit(level, path.span),
+            element,
+          });
+        }
+      }
+    }
     this.setOptions(this.enabled, this.cutaway);
   }
+  setTheme(light: boolean) {
+    this.light = light;
+    const styles = light ? LIGHT_CONTOUR_STYLES : CONTOUR_STYLES;
+    for (const child of this.group.children) {
+      const material = (child as THREE.LineSegments)
+        .material as THREE.LineBasicMaterial;
+      const style = styles[child.userData.contour];
+      material.color.set(style.color);
+      material.opacity = style.opacity;
+    }
+  }
+
   setOptions(enabled: boolean, cutaway: boolean) {
     this.enabled = enabled;
     this.cutaway = cutaway;
     this.group.visible = enabled;
+    if (this.labels) this.labels.hidden = !enabled;
     for (const line of this.group.children)
       line.position.y = cutaway ? 2 : 2 - line.userData.level;
   }
@@ -137,9 +220,40 @@ export class SeabedContours {
       Math.max(1, height);
     for (const line of this.group.children)
       line.visible = metersPerPixel <= line.userData.limit;
+    const width = height * camera.aspect;
+    const occupied: { x: number; y: number }[] = [];
+    for (const label of this.depthLabels) label.element.hidden = true;
+    if (!this.enabled) return;
+    const candidates = [...this.depthLabels].sort(
+      (a, b) =>
+        a.point.distanceToSquared(target) - b.point.distanceToSquared(target),
+    );
+    for (const label of candidates) {
+      if (occupied.length >= 9 || metersPerPixel > label.limit) continue;
+      const point = label.point.clone();
+      point.y = this.cutaway ? label.level + 2 : 2;
+      point.project(camera);
+      const x = ((point.x + 1) * width) / 2;
+      const y = ((1 - point.y) * height) / 2;
+      if (
+        point.z < -1 ||
+        point.z > 1 ||
+        x < 50 ||
+        y < 50 ||
+        x > width - 60 ||
+        y > height - 70 ||
+        occupied.some((p) => Math.abs(p.x - x) < 100 && Math.abs(p.y - y) < 45)
+      )
+        continue;
+      label.element.hidden = false;
+      label.element.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      occupied.push({ x, y });
+    }
   }
   dispose() {
     this.abort.abort();
+    this.labels?.remove();
+    this.depthLabels = [];
     for (const child of this.group.children) {
       const line = child as THREE.LineSegments<
         THREE.BufferGeometry,

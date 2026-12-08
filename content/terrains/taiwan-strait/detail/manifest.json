@@ -1,10 +1,11 @@
 {
-  "version": 1,
+  "version": 2,
   "segments": 128,
   "maxLevel": 4,
   "widthMeters": 1000000.0,
   "heightMeters": 1000000.0,
   "sampleSpacingMeters": 488.28125,
+  "heightStep": 0.5,
   "revision": "da365f835d39fb22",
   "minElevation": -8908.0,
   "maxElevation": 3764.6357421875,

@@ -92,10 +92,22 @@ pub struct Model {
     t_steer: f64,
     max_rudder: f64,
     rudder_rate: f64,
+    /// Vehicles carried, and whether it can land them on a beach.
+    pub cargo: usize,
+    pub amphibious: bool,
     // Ground vehicle.
     wheelbase: f64,
     max_steer: f64,
     max_grade: f64,
+}
+
+impl Model {
+    pub fn length(&self) -> f64 {
+        self.length
+    }
+    pub fn rotary(&self) -> bool {
+        self.kind == Kind::Rotary
+    }
 }
 
 const CL_MAX: f64 = 1.5;
@@ -137,6 +149,8 @@ impl Model {
             burn: 100. / d.endurance,
             effort_cruise: 1.,
             drag: d.acceleration / (vmax * vmax),
+            cargo: d.cargo,
+            amphibious: d.amphibious,
             ..Self::default()
         };
         match kind {
@@ -196,9 +210,19 @@ impl Model {
 /// Scenario weather and water: `environment` in a scenario file.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Environment {
-    wind: [f64; 2],    // toward east/north, m/s at 10 m above ground
-    current: [f64; 2], // toward east/north, m/s
-    sea_state: f64,
+    pub(crate) wind: [f64; 2],    // toward east/north, m/s at 10 m above ground
+    pub(crate) current: [f64; 2], // toward east/north, m/s
+    pub(crate) sea_state: f64,
+    /// Peak 10 m wind, m/s: the reported gust, else 1.3 × the mean.
+    pub(crate) gust: f64,
+}
+
+/// WMO code 3700 sea state for a significant wave height in metres.
+pub fn sea_state(wave_height: f64) -> f64 {
+    [0., 0.1, 0.5, 1.25, 2.5, 4., 6., 9., 14.]
+        .iter()
+        .position(|top| wave_height <= *top)
+        .unwrap_or(9) as f64
 }
 impl Environment {
     pub fn read(v: Option<&Value>) -> Result<Self> {
@@ -207,10 +231,27 @@ impl Environment {
         };
         let fields = v.as_object().context("environment must be an object")?;
         ensure!(
-            fields
-                .keys()
-                .all(|k| ["wind", "current", "seaState"].contains(&k.as_str())),
-            "environment supports wind, current and seaState"
+            fields.keys().all(
+                |k| ["wind", "current", "seaState", "observed", "source"].contains(&k.as_str())
+            ),
+            "environment supports wind, current, seaState, observed and source"
+        );
+        // Display-only measurements (tools/import_environment.py); the dynamics ignore them.
+        if let Some(o) = v.get("observed") {
+            let o = o
+                .as_object()
+                .context("environment observed must be an object")?;
+            ensure!(
+                o.len() <= 64,
+                "environment observed is limited to 64 values"
+            );
+            for (k, x) in o {
+                number(x, &format!("observed {k}"), -1e5, 1e5)?;
+            }
+        }
+        ensure!(
+            v.get("source").is_none_or(Value::is_object),
+            "environment source must be an object"
         );
         // Wind is reported "from" a bearing; current is set "toward" one.
         let vector = |key: &str, bearing: &str, max: f64, flip: f64| -> Result<[f64; 2]> {
@@ -222,8 +263,10 @@ impl Environment {
                 (number(&x[bearing], &format!("{key} {bearing}"), 0., 360.)? + flip).to_radians();
             Ok([speed * toward.sin(), speed * toward.cos()])
         };
+        let wind = vector("wind", "from", 60., 180.)?;
         Ok(Self {
-            wind: vector("wind", "from", 60., 180.)?,
+            gust: 1.3 * wind[0].hypot(wind[1]),
+            wind,
             current: vector("current", "toward", 5., 0.)?,
             sea_state: match v.get("seaState") {
                 Some(s) => number(s, "seaState", 0., 9.)?,
@@ -302,7 +345,14 @@ fn burn(e: &mut Entity, effort: f64, dt: f64) -> Option<&'static str> {
 /// Advance one entity by dt. Returns an event to report, if any.
 pub fn step(e: &mut Entity, t: &Terrain, env: &Environment, dt: f64) -> Option<&'static str> {
     match e.model.kind {
-        _ if e.status == "terrain impact" => None,
+        // Parked, alongside or carried: logistics owns these.
+        _ if matches!(
+            e.status,
+            "terrain impact" | "landed" | "docked" | "embarked"
+        ) =>
+        {
+            None
+        }
         Kind::Static => None,
         Kind::FixedWing => fly(e, t, env, dt),
         Kind::Rotary => hover(e, t, env, dt),
@@ -700,8 +750,148 @@ fn sail(e: &mut Entity, t: &Terrain, env: &Environment, dt: f64) -> Option<&'sta
     burn(e, a_t, dt).or(event)
 }
 
+/// Road-constrained guidance: integrate longitudinal forces along the mapped
+/// centerline, slowing for junctions and keeping the path independent of zoom.
+fn drive_road(e: &mut Entity, dt: f64) -> Option<&'static str> {
+    // A one-point path with no stops marks an unconnected authored order.
+    // Commands can replace it, while hold/resume cannot bypass road guidance.
+    if e.road_stops.is_empty() {
+        e.speed = 0.;
+        e.velocity = [0.; 3];
+        e.throttle = 0.;
+        e.status = if e.holding {
+            "holding"
+        } else {
+            "route blocked"
+        };
+        return None;
+    }
+    let m = e.model;
+    let target = e.road_path[e.road_cursor];
+    let dx = target[0] - e.position[0];
+    let dn = target[1] - e.position[1];
+    let distance = dx.hypot(dn);
+    let grade = (target[2] - e.position[2]) / distance.max(1.);
+    let mut desired =
+        e.cruise_speed.min(m.max_speed) * (1. - (grade.abs() / m.max_grade).powi(2)).max(0.2);
+    let stopping = !e.r#loop || e.route.len() < 2;
+    if e.holding || e.fuel <= 0. || grade.abs() > m.max_grade {
+        desired = 0.;
+    } else {
+        // Look ahead through short segments, so an upcoming bend has braking
+        // distance even when the source road contains dense geometry.
+        let mut travel = distance;
+        let mut previous = e.position;
+        let mut point = target;
+        for next in e.road_path.iter().skip(e.road_cursor + 1).take(100) {
+            let incoming = [point[0] - previous[0], point[1] - previous[1]];
+            let outgoing = [next[0] - point[0], next[1] - point[1]];
+            let angle =
+                wrap(bearing(incoming[0], incoming[1]) - bearing(outgoing[0], outgoing[1])).abs();
+            if angle > 0.15 {
+                let corner = (m.wheelbase.max(4.) * m.turn_rate).max(1.).min(desired);
+                desired = desired.min((corner * corner + 2. * m.accel * travel).sqrt());
+            }
+            travel += (next[0] - point[0]).hypot(next[1] - point[1]);
+            if travel > e.speed * e.speed / m.accel.max(0.1) + 100. {
+                break;
+            }
+            previous = point;
+            point = *next;
+        }
+        if stopping {
+            let remaining = distance
+                + e.road_path[e.road_cursor..]
+                    .windows(2)
+                    .map(|p| (p[1][0] - p[0][0]).hypot(p[1][1] - p[0][1]))
+                    .sum::<f64>();
+            desired = desired.min((2. * m.accel * remaining).sqrt());
+        }
+    }
+    let resistance = if e.speed > 0. {
+        ROLLING + m.drag * e.speed * e.speed
+    } else {
+        0.
+    };
+    let slope = G * grade.atan().sin();
+    let demand = (resistance + slope + 0.8 * (desired - e.speed))
+        .clamp(-0.6 * G, if e.fuel > 0. { m.accel } else { 0. });
+    let speed = (e.speed + (demand - resistance - slope) * dt)
+        .max(0.)
+        .min(m.max_speed);
+    let old = e.position;
+    let mut remaining = speed * dt;
+    let mut complete = false;
+    for _ in 0..e.road_path.len().min(200) {
+        let point = e.road_path[e.road_cursor];
+        let length = (point[0] - e.position[0]).hypot(point[1] - e.position[1]);
+        if length > remaining && length > 1e-8 {
+            let f = remaining / length;
+            for (coordinate, to) in e.position.iter_mut().zip(point) {
+                *coordinate += f * (to - *coordinate);
+            }
+            break;
+        }
+        e.position = point;
+        remaining = (remaining - length).max(0.);
+        if e.road_cursor + 1 < e.road_path.len() {
+            e.road_cursor += 1;
+        } else if !stopping && e.road_loop_start + 1 < e.road_path.len() {
+            e.road_cursor = e.road_loop_start + 1;
+        } else {
+            complete = !e.holding;
+            e.holding = true;
+            e.anchor = Some(e.position);
+            break;
+        }
+        e.waypoint = e
+            .road_stops
+            .iter()
+            .position(|stop| *stop >= e.road_cursor)
+            .unwrap_or(0);
+        if remaining <= 0. {
+            break;
+        }
+    }
+    let movement = [
+        e.position[0] - old[0],
+        e.position[1] - old[1],
+        e.position[2] - old[2],
+    ];
+    if movement[0].hypot(movement[1]) > 1e-8 {
+        let desired_heading = bearing(movement[0], movement[1]);
+        let old_heading = e.heading.to_radians();
+        e.heading = (old_heading
+            + wrap(desired_heading - old_heading).clamp(-m.turn_rate * dt, m.turn_rate * dt))
+        .to_degrees()
+        .rem_euclid(360.);
+    }
+    e.speed = if complete || (e.holding && distance < 0.01) {
+        0.
+    } else {
+        speed
+    };
+    e.velocity = movement.map(|value| value / dt);
+    e.pitch = grade.atan().to_degrees();
+    e.roll = 0.;
+    e.throttle = (demand.max(0.) / m.accel).min(1.);
+    e.status = if e.fuel <= 0. {
+        "fuel exhausted"
+    } else if grade.abs() > m.max_grade && !e.holding {
+        "route blocked"
+    } else if e.holding {
+        "holding"
+    } else {
+        "patrolling"
+    };
+    burn(e, demand, dt).or(complete.then_some("route complete"))
+}
+
 /// Wheeled vehicle: pure-pursuit steering on a bicycle model, grade and cornering limits.
 fn drive(e: &mut Entity, t: &Terrain, dt: f64) -> Option<&'static str> {
+    if !e.road_path.is_empty() {
+        return drive_road(e, dt);
+    }
     let m = e.model;
     let g = goal(e);
     let mut event = None;
@@ -848,6 +1038,44 @@ mod tests {
     }
 
     #[test]
+    fn road_guidance_follows_an_elbow_without_cutting_the_corner_and_stops() {
+        let def = json!({"id":"car","name":"car","description":"d","domain":"ground","dimensions":[6,3,3],
+            "sensorRange":0,"maxSpeed":15,"cruiseSpeed":10,"acceleration":2,"turnRate":30,
+            "clearance":0,"endurance":30000});
+        let mut w = world(
+            def,
+            json!({"id":"C","name":"c","type":"car","position":[0,0,0],
+            "route":[[100,100,0]],"loop":false}),
+            Value::Null,
+            10.,
+        );
+        let e = &mut w.entities[0];
+        e.road_path = Arc::new(vec![[0., 0., 11.5], [100., 0., 11.5], [100., 100., 11.5]]);
+        e.road_stops = Arc::new(vec![2]);
+        e.road_cursor = 1;
+        let mut previous = e.position;
+        for _ in 0..10000 {
+            w.step();
+            let e = &w.entities[0];
+            assert!(
+                e.position[1].abs() < 1e-7 || (e.position[0] - 100.).abs() < 1e-7,
+                "unit left the road at {:?}",
+                e.position
+            );
+            let delta = (e.position[0] - previous[0]).hypot(e.position[1] - previous[1]);
+            assert!(delta <= 15. * crate::world::DT + 1e-6, "unit teleported");
+            previous = e.position;
+            if e.holding {
+                break;
+            }
+        }
+        let e = &w.entities[0];
+        assert!(e.holding);
+        assert_eq!(e.position, [100., 100., 11.5]);
+        assert_eq!(e.speed, 0.);
+    }
+
+    #[test]
     fn steady_turn_matches_bank_physics_and_platform_turn_rate() {
         // Orbiting: radius and rate follow r = v²/(g·tan φ), ω = g·tan φ / v.
         let mut w = world(
@@ -941,5 +1169,22 @@ mod tests {
             "station keeps: {:?}",
             e.position
         );
+    }
+
+    #[test]
+    fn observed_weather_is_numeric_and_display_only() {
+        let ok = json!({"wind":{"speed":6,"from":13},"observed":{"cloudCover":40},"source":{"name":"x"}});
+        let plain = json!({"wind":{"speed":6,"from":13}});
+        assert_eq!(
+            format!("{:?}", Environment::read(Some(&ok)).unwrap()),
+            format!("{:?}", Environment::read(Some(&plain)).unwrap())
+        );
+        for bad in [
+            json!({"observed":{"cloudCover":"x"}}),
+            json!({"observed":[]}),
+            json!({"source":"x"}),
+        ] {
+            assert!(Environment::read(Some(&bad)).is_err(), "{bad}");
+        }
     }
 }

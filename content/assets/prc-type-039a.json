@@ -1,0 +1,20 @@
+{
+  "id": "prc-type-039a",
+  "name": "Type 039A/B (Yuan) submarine",
+  "operator": "PRC",
+  "domain": "subsurface",
+  "maxSpeed": 10.3,
+  "cruiseSpeed": 3.1,
+  "acceleration": 0.2,
+  "turnRate": 4,
+  "climbRate": 1.5,
+  "clearance": 18,
+  "endurance": 1814400,
+  "dimensions": [
+    77.6,
+    8.4,
+    14
+  ],
+  "sensorRange": 30000,
+  "description": "Air-independent-propulsion diesel-electric attack submarine, 3,600 t submerged. YJ-18 and torpedoes."
+}
