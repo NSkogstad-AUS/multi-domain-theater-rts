@@ -15,5 +15,15 @@
     3.8
   ],
   "sensorRange": 2000,
+  "weapons": [
+    {
+      "name": "YJ-12B",
+      "kind": "anti-ship",
+      "range": 460000,
+      "speed": 1000,
+      "pk": 0.5,
+      "rounds": 4
+    }
+  ],
   "description": "Truck-mounted supersonic anti-ship missile launcher, published range about 400–500 km. Targeting comes from offboard sensors."
 }
