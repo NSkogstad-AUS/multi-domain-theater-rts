@@ -16,6 +16,16 @@
     5.43
   ],
   "sensorRange": 140000,
+  "weapons": [
+    {
+      "name": "PL-15",
+      "kind": "aam",
+      "range": 200000,
+      "speed": 1400,
+      "pk": 0.6,
+      "rounds": 4
+    }
+  ],
   "dynamics": {
     "airframe": "fixed-wing",
     "stallSpeed": 70
