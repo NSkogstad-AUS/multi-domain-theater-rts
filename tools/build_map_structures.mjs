@@ -1,10 +1,11 @@
 // Bake mapped footprints into compact, batched meshes; no runtime GIS library.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ShapeUtils, Vector2 } from '../console/node_modules/three/build/three.module.js';
+import { HEIGHT_TILE_SUFFIX, decodeHeights } from '../console/src/scene/heightTiles.ts';
 
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const PACK=join(ROOT,'content/terrains/taiwan-strait');
@@ -19,8 +20,8 @@ function sample(east,north){
   const x=Math.min(cells-1,Math.floor(gx/n)),y=Math.min(cells-1,Math.floor(gy/n));
   const key=`${x}-${y}`;
   if(!tileCache.has(key)) {
-    const b=readFileSync(join(PACK,'detail',detail.revision,String(detail.maxLevel),`${key}.f32`));
-    tileCache.set(key,new Float32Array(b.buffer,b.byteOffset,b.byteLength/4));
+    const b=gunzipSync(readFileSync(join(PACK,'detail',detail.revision,String(detail.maxLevel),`${key}${HEIGHT_TILE_SUFFIX}`)));
+    tileCache.set(key,decodeHeights(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),n+1,detail.heightStep));
   }
   const h=tileCache.get(key), fx=gx-x*n,fy=gy-y*n;
   const ix=Math.min(n-1,Math.floor(fx)),iy=Math.min(n-1,Math.floor(fy));
@@ -88,7 +89,7 @@ function stroke(g,f,material,width,step=80){
   if(added)g.counts[f.kind]++;
 }
 // scale: metres per Int16 unit (0.5 detail, 2 overview); 1 keeps Float32.
-function bake(g,scale){
+function bake(g,scale,out=OUT){
   const quantized=scale!==1;
   // Flat shading permits sharing roof/wall vertices. Quantize before deduping,
   // avoiding redundant coordinates while preserving half-metre map positions.
@@ -118,12 +119,15 @@ function bake(g,scale){
   for(const part of g.indices)for(const index of part){const d=index-prev;prev=index;buffer.writeUInt32LE(((d<<1)^(d>>31))>>>0,at);at+=4;}
   const hash=createHash('sha256').update(buffer).digest('hex');
   const compressed=gzipSync(buffer,{level:9,mtime:0});
-  const file=`${hash.slice(0,16)}.bin.gz`;writeFileSync(join(OUT,file),compressed);
+  const file=`${hash.slice(0,16)}.bin.gz`;writeFileSync(join(out,file),compressed);
   return {file,sha256:hash,bytes:buffer.length,compressedBytes:compressed.length,compression:'gzip',origin:g.origin,scale,bounds:g.bounds,counts:g.counts};
 }
 // Input: a folder of 64 km cell files (one feature per line) plus areas.json.
 // Each cell is baked and released before the next, bounding memory island-wide.
-const folder=process.argv[2];
+export { geometry, polygon, bake };
+
+export function buildMappedStructures(folder=process.argv[2]) {
+
 const input=JSON.parse(readFileSync(join(folder,'areas.json')));
 mkdirSync(OUT,{recursive:true});
 const entries=[],overviews=[],featureIndex=[];
@@ -179,3 +183,7 @@ manifest.revision=createHash('sha256').update(raw).digest('hex').slice(0,16);
 writeFileSync(join(OUT,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 writeFileSync(join(OUT,'ATTRIBUTION.md'),'# OpenStreetMap structures\n\n© OpenStreetMap contributors. Data and this derived geometry database are licensed under ODbL 1.0.\n\nhttps://www.openstreetmap.org/copyright\nhttps://opendatacommons.org/licenses/odbl/1-0/\n\n'+manifest.heightNote+'\n\nSource query receipts, acquisition times, database timestamps and SHA-256 checksums are in sources.json. Original responses are retained under .terrain-import/osm-taiwan in the authoring workspace. Compact geometry is the distributed derived database; public OSM IDs for named landmarks remain in manifest.json.\n');
 console.log(JSON.stringify({tiles:entries.length,bytes:entries.reduce((s,e)=>s+e.bytes,0),overviewBytes:overviews.reduce((s,e)=>s+e.compressedBytes,0),compressed:[...entries,...overviews].reduce((s,e)=>s+e.compressedBytes,0),landmarks:featureIndex.length,parentOutlines,skipped,counts:entries.reduce((s,e)=>{for(const [k,v]of Object.entries(e.counts))s[k]=(s[k]??0)+v;return s;},{})}));
+
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) buildMappedStructures();

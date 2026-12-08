@@ -20,6 +20,8 @@ import shapely
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 
+import height_tiles
+
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / 'content/terrains/taiwan-strait'
 OSM = ROOT / '.terrain-import/osm-taiwan'
@@ -109,7 +111,7 @@ def main():
     folder = PACK / 'detail' / manifest['revision'] / str(manifest['maxLevel'])
     for y in range(count):
         for x in range(count):
-            heights[y*n:y*n+n+1, x*n:x*n+n+1] = np.fromfile(folder / f'{x}-{y}.f32', dtype='<f4').reshape(n+1, n+1)
+            heights[y*n:y*n+n+1, x*n:x*n+n+1] = height_tiles.read(folder / f'{x}-{y}{height_tiles.SUFFIX}', manifest)
     spacing = manifest['widthMeters'] / (size - 1)
     land = heights >= 0
     near = land.copy()

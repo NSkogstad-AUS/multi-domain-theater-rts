@@ -1,0 +1,19 @@
+{
+  "id": "roro-ferry",
+  "name": "Ro-ro ferry (requisitioned)",
+  "domain": "surface",
+  "maxSpeed": 10,
+  "cruiseSpeed": 8,
+  "acceleration": 0.2,
+  "turnRate": 2,
+  "clearance": 9,
+  "endurance": 432000,
+  "dimensions": [
+    170,
+    26,
+    35
+  ],
+  "sensorRange": 2000,
+  "cargo": 40,
+  "description": "Civilian roll-on/roll-off ferry taken up from trade. Carries 40 vehicles but can only load and unload alongside a harbour."
+}

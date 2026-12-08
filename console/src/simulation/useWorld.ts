@@ -127,7 +127,8 @@ export function useTerrain(metadata: World["terrain"] | undefined) {
         if (metadata.detailManifest) {
           const response = await fetch(
             `${metadata.detailManifest}?revision=${metadata.detailRevision}`,
-            { signal: controller.signal },
+            // Revalidate: the tile format can change without a new revision.
+            { signal: controller.signal, cache: "no-cache" },
           );
           if (!response.ok)
             throw new Error(
@@ -136,7 +137,8 @@ export function useTerrain(metadata: World["terrain"] | undefined) {
           detail = await response.json();
           if (
             !detail ||
-            detail.version !== 1 ||
+            detail.version !== 2 ||
+            !(detail.heightStep > 0 && detail.heightStep <= 10) ||
             !Number.isInteger(detail.segments) ||
             detail.segments < 8 ||
             detail.segments > 256 ||

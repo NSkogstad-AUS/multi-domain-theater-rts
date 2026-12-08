@@ -123,7 +123,7 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frame['terrain']['widthMeters'], 1_000_000)
         self.assertGreater(frame['scenario']['camera']['position'][1], 200_000)
         self.assertEqual(len(frame['scenario']['labels']), 42)
-        self.assertEqual(len(frame['assets']), 8)
+        self.assertEqual(len(frame['assets']), 0)
         self.assertIn(-4000, frame['terrain']['contourLevels'])
         for modify in [
             lambda s: s['labels'][0]['position'].__setitem__(0, 0),
@@ -138,7 +138,7 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
         await self.send('step')
         stepped = await self.receive(lambda p: p.get('time') == 1)
         self.assertEqual(stepped['scenario']['labels'], frame['scenario']['labels'])
-        self.assertNotEqual(stepped['assets'][0]['position'], frame['assets'][0]['position'])
+        self.assertEqual(stepped['assets'], [])
 
     async def test_compact_browser_stream_sends_full_edits_and_small_paused_heartbeats(self):
         from websockets.asyncio.client import connect
@@ -269,14 +269,15 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
             content = Path(folder)
             shutil.copytree(ROOT / 'content/assets', content / 'assets')
             shutil.copytree(ROOT / 'content/scenarios', content / 'scenarios')
-            terrain = content / 'terrains/lofoten'
+            shutil.copytree(ROOT / 'content/scenarios-archive', content / 'scenarios-archive')
+            terrain = content / 'terrains/taiwan-strait'
             terrain.mkdir(parents=True)
-            for pack in (ROOT / 'content/terrains').iterdir():
-                if pack.is_dir() and pack.name != 'lofoten':
-                    (content / 'terrains' / pack.name).symlink_to(pack, target_is_directory=True)
-            for name in ['metadata.json', 'elevation.f32']:
-                shutil.copyfile(ROOT / 'content/terrains/lofoten' / name, terrain / name)
-            (terrain / 'detail').symlink_to(ROOT / 'content/terrains/lofoten/detail', target_is_directory=True)
+            source = ROOT / 'content/terrains/taiwan-strait'
+            for entry in source.iterdir():
+                if entry.name in ['metadata.json', 'elevation.f32']:
+                    shutil.copyfile(entry, terrain / entry.name)
+                else:
+                    (terrain / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
             await self.start('--content', str(content))
             initial = self.initial
             platform = content / 'assets/recon-uav.json'

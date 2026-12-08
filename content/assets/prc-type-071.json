@@ -1,0 +1,21 @@
+{
+  "id": "prc-type-071",
+  "name": "Type 071 (Yuzhao) LPD",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 12.9,
+  "cruiseSpeed": 8.2,
+  "acceleration": 0.2,
+  "turnRate": 2,
+  "clearance": 9,
+  "endurance": 1800000,
+  "dimensions": [
+    210,
+    28,
+    40
+  ],
+  "sensorRange": 30000,
+  "cargo": 20,
+  "amphibious": true,
+  "description": "Amphibious transport dock, 25,000 t. Well deck for Type 726 air-cushion craft; about 20 vehicles here."
+}

@@ -1,0 +1,21 @@
+{
+  "id": "roc-yu-shan-lpd",
+  "name": "Yu Shan-class landing platform dock",
+  "operator": "ROC",
+  "domain": "surface",
+  "maxSpeed": 10.8,
+  "cruiseSpeed": 7.7,
+  "acceleration": 0.2,
+  "turnRate": 2,
+  "clearance": 8,
+  "endurance": 1800000,
+  "dimensions": [
+    153,
+    23,
+    40
+  ],
+  "sensorRange": 40000,
+  "cargo": 20,
+  "amphibious": true,
+  "description": "ROC Navy amphibious transport dock, 10,600 t. Well deck for AAV7s and landing craft; about 20 vehicles here."
+}

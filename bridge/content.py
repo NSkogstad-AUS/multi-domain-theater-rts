@@ -1,6 +1,7 @@
 """Content discovery and validation. JSON packs are the simulator's extension API."""
 from array import array
 from datetime import datetime
+import gzip
 import hashlib
 import json
 import math
@@ -50,13 +51,18 @@ class TerrainPack:
             if any(detail.get(k)!=m.get(k) for k in ['contourLevels','zeroIsNoData']): raise ValueError('Detail terrain semantics mismatch')
             revision=m.get('detailRevision','')
             if not isinstance(revision,str) or not re.fullmatch(r'[a-f0-9]{16}',revision): raise ValueError('Invalid detail terrain revision')
-            if detail.get('version')!=1 or detail.get('revision')!=revision: raise ValueError('Detail terrain revision mismatch')
+            if detail.get('version')!=2 or detail.get('revision')!=revision: raise ValueError('Detail terrain revision mismatch')
             if type(detail.get('segments')) is not int or not 8<=detail['segments']<=256: raise ValueError('Invalid detail tile dimensions')
             if type(detail.get('maxLevel')) is not int or not 0<=detail['maxLevel']<=8: raise ValueError('Invalid detail terrain levels')
             if any(detail.get(k)!=m.get(k) for k in ['widthMeters','heightMeters']): raise ValueError('Detail terrain extent mismatch')
             if detail.get('tileRoot')!=f'/terrains/{folder.name}/detail/{revision}': raise ValueError('Invalid detail terrain tile path')
             for key in ['minElevation','maxElevation']: finite(detail.get(key),f'detail.{key}',-12000,20000)
-            if (folder/'detail'/revision/'0/0-0.f32').stat().st_size!=(detail['segments']+1)**2*4: raise ValueError('Invalid detail root tile')
+            # Tiles store Int16 multiples of heightStep (tools/height_tiles.py).
+            step=finite(detail.get('heightStep'),'detail.heightStep',1e-3,10)
+            if max(-detail['minElevation'],detail['maxElevation'])/step>32767: raise ValueError('Detail heights exceed the Int16 range at heightStep')
+            try: root=gzip.decompress((folder/'detail'/revision/'0/0-0.h16.gz').read_bytes())
+            except (OSError,EOFError) as error: raise ValueError('Invalid detail root tile') from error
+            if len(root)!=(detail['segments']+1)**2*2: raise ValueError('Invalid detail root tile')
         if m.get('id')!=folder.name: raise ValueError('Terrain ID must match its folder')
         for key in ['width','height']:
             if type(m.get(key)) is not int or not 2<=m[key]<=2048: raise ValueError('Terrain dimensions must be integers from 2 to 2048')
@@ -104,11 +110,14 @@ class Catalog:
             self.definitions[d['id']]=d
         if len(json.dumps(self.definitions))>200000: raise ValueError('Platform library exceeds 200 KB transport budget')
         self.terrains={p.name:TerrainPack(p) for p in (root/'terrains').iterdir() if p.is_dir()}
-        self.scenarios={}
-        for path in sorted((root/'scenarios').glob('*.json')):
-            scenario=self.validate_scenario(json.loads(path.read_text()))
-            if scenario['id'] in self.scenarios: raise ValueError('Duplicate scenario ID')
-            self.scenarios[scenario['id']]=scenario
+        self.scenarios={};self.listed=[]
+        # Archived scenarios stay loadable by id (tests, imports) but are not listed.
+        for folder in ['scenarios','scenarios-archive']:
+            for path in sorted((root/folder).glob('*.json')):
+                scenario=self.validate_scenario(json.loads(path.read_text()))
+                if scenario['id'] in self.scenarios: raise ValueError('Duplicate scenario ID')
+                self.scenarios[scenario['id']]=scenario
+                if folder=='scenarios': self.listed.append(scenario['id'])
 
     def validate_asset(self, asset, terrain):
         if not isinstance(asset,dict): raise ValueError('Asset must be an object')
@@ -201,4 +210,4 @@ class Catalog:
 
     def summaries(self):
         return [{'id':s['id'],'name':s['name'],'subtitle':s.get('subtitle',''),
-                 'description':s.get('description',''),'assetCount':len(s['assets'])} for s in self.scenarios.values()]
+                 'description':s.get('description',''),'assetCount':len(s['assets'])} for s in map(self.scenarios.get,self.listed)]

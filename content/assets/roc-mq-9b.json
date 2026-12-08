@@ -1,0 +1,20 @@
+{
+  "id": "roc-mq-9b",
+  "name": "MQ-9B SkyGuardian",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 107,
+  "cruiseSpeed": 85,
+  "acceleration": 3,
+  "turnRate": 10,
+  "climbRate": 8,
+  "clearance": 300,
+  "endurance": 108000,
+  "dimensions": [
+    11.7,
+    24,
+    4.1
+  ],
+  "sensorRange": 60000,
+  "description": "Long-endurance maritime surveillance UAV (ROCAF, delivered from 2026). SeaVue radar; endurance over 30 h."
+}

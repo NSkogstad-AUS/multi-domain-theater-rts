@@ -1,0 +1,20 @@
+{
+  "id": "roc-c-130h",
+  "name": "C-130H Hercules",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 165,
+  "cruiseSpeed": 150,
+  "acceleration": 4,
+  "turnRate": 6,
+  "climbRate": 9,
+  "clearance": 300,
+  "endurance": 36000,
+  "dimensions": [
+    29.8,
+    40.4,
+    11.6
+  ],
+  "sensorRange": 2000,
+  "description": "ROCAF tactical airlifter. Operates from air bases and larger airports."
+}

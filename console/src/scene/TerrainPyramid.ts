@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import {
   CONTOUR_STYLES,
+  LIGHT_CONTOUR_STYLES,
   CONTOUR_RENDER_ORDER,
   contourBucket,
 } from "./ContourStyle";
 import type { TerrainPyramid as Manifest } from "../simulation/types";
+import { HEIGHT_TILE_SUFFIX, decodeHeights, gunzipped } from "./heightTiles";
 
 type Tile = {
   key: string;
@@ -82,14 +84,16 @@ export class TerrainPyramid {
         vertexColors: true,
         roughness: 0.96,
         metalness: 0,
+        userData: { terrainRelief: true },
       }),
     );
-    this.lineMaterials = CONTOUR_STYLES.map((style) =>
+    this.lineMaterials = CONTOUR_STYLES.map((style, index) =>
       clip(
         new THREE.LineBasicMaterial({
           ...style,
           transparent: true,
           depthWrite: false,
+          userData: { terrainContour: index },
         }),
       ),
     );
@@ -187,18 +191,19 @@ export class TerrainPyramid {
       if (!tile || tile.view || tile.loading) continue;
       tile.loading = true;
       this.pending++;
-      fetch(`${this.manifest.tileRoot}/${key}.f32`, {
+      fetch(`${this.manifest.tileRoot}/${key}${HEIGHT_TILE_SUFFIX}`, {
         signal: this.abort.signal,
       })
         .then(async (response) => {
           if (!response.ok)
             throw new Error(`Terrain tile ${key}: ${response.status}`);
-          const bytes = await response.arrayBuffer();
-          const side = this.manifest.segments + 1;
-          if (bytes.byteLength !== side * side * 4)
-            throw new Error(`Invalid terrain tile ${key}`);
+          const bytes = await gunzipped(await response.arrayBuffer());
           if (this.disposed) return;
-          const values = new Float32Array(bytes);
+          const values = decodeHeights(
+            bytes,
+            this.manifest.segments + 1,
+            this.manifest.heightStep,
+          );
           if (values.some((v) => !Number.isFinite(v)))
             throw new Error(`Non-finite terrain tile ${key}`);
           const lowland = await this.lowland;
@@ -382,6 +387,14 @@ export class TerrainPyramid {
       group.add(line);
     });
     return group;
+  }
+
+  setTheme(light: boolean) {
+    const styles = light ? LIGHT_CONTOUR_STYLES : CONTOUR_STYLES;
+    this.lineMaterials.forEach((material, index) => {
+      material.color.set(styles[index].color);
+      material.opacity = styles[index].opacity;
+    });
   }
 
   setOptions(contours: boolean, _bathymetry: boolean) {

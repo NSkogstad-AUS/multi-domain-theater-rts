@@ -1,0 +1,20 @@
+{
+  "id": "prc-type-093",
+  "name": "Type 093 (Shang) SSN",
+  "operator": "PRC",
+  "domain": "subsurface",
+  "maxSpeed": 15.4,
+  "cruiseSpeed": 5.1,
+  "acceleration": 0.25,
+  "turnRate": 3,
+  "climbRate": 1.5,
+  "clearance": 20,
+  "endurance": 7776000,
+  "dimensions": [
+    110,
+    11,
+    16
+  ],
+  "sensorRange": 40000,
+  "description": "Nuclear-powered attack submarine, about 6,000 t submerged. Endurance limited by stores, not fuel."
+}

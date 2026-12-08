@@ -1,0 +1,21 @@
+{
+  "id": "prc-type-075",
+  "name": "Type 075 (Yushen) LHD",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 11.8,
+  "cruiseSpeed": 8.2,
+  "acceleration": 0.2,
+  "turnRate": 2,
+  "clearance": 10,
+  "endurance": 1800000,
+  "dimensions": [
+    237,
+    43,
+    45
+  ],
+  "sensorRange": 40000,
+  "cargo": 30,
+  "amphibious": true,
+  "description": "Amphibious assault ship, about 40,000 t. Well deck, about 30 helicopters; about 30 vehicles here. Draft about 8 m."
+}

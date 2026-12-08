@@ -1,0 +1,27 @@
+{
+  "provider": "Overture Maps Foundation",
+  "release": "2026-11-18.0",
+  "bbox": [
+    119.2,
+    21.8,
+    122.1,
+    25.5
+  ],
+  "sourceUrl": "https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-11-18.0/theme=buildings/type=building/",
+  "documentation": "https://docs.overturemaps.org/guides/buildings/",
+  "license": "ODbL-1.0",
+  "acquiredUTC": "2026-12-08T04:12:44.267438+00:00",
+  "sha256": "ba4a999f8c029854b4a59dea5d14d355e6269b62540153e6bbc608ec0c51e445",
+  "bytes": 132249685,
+  "features": 1480152,
+  "sourceDatasets": {
+    "doi:10.5281/zenodo.8174931": 1480152
+  },
+  "scope": "Non-OSM building footprints in Taiwan and offshore islands; existing OSM footprints take priority",
+  "osmStructureRevision": "fcffc710df987cc0",
+  "statistics": {
+    "osmOverlapExcluded": 813,
+    "building": 1476863,
+    "default-estimate": 1476863
+  }
+}

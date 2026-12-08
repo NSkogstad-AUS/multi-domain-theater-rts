@@ -1,0 +1,19 @@
+{
+  "id": "prc-type-901",
+  "name": "Type 901 (Fuyu) fast combat support ship",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 12.9,
+  "cruiseSpeed": 9.3,
+  "acceleration": 0.25,
+  "turnRate": 2,
+  "clearance": 13,
+  "endurance": 1800000,
+  "dimensions": [
+    241,
+    33,
+    45
+  ],
+  "sensorRange": 20000,
+  "description": "Carrier-group replenishment ship, about 45,000 t. Draft about 11 m."
+}

@@ -120,7 +120,7 @@ test("Kaohsiung water triangles cover the mapped area without filling quays or e
   const scenario = JSON.parse(
     await readFile(
       new URL(
-        "../../content/scenarios/kaohsiung-harbour.json",
+        "../../content/scenarios-archive/kaohsiung-harbour.json",
         import.meta.url,
       ),
       "utf8",

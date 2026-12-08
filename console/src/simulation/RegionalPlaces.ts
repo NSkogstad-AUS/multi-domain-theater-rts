@@ -1,4 +1,5 @@
 import type { ReferencePlace } from "./types";
+import roc from "./rocTerritory.json";
 
 const settlements = new Set(["city", "town", "village", "hamlet", "suburb"]);
 const airports = new Set(["airbase", "airport", "heliport"]);
@@ -170,22 +171,24 @@ export const siteCategory = (kind: string | undefined) =>
 export const siteKind = (kind: string | undefined) =>
   kinds.has(kind ?? "") && !settlements.has(kind ?? "");
 
-// Territorial control by coordinate boxes. ponytail: hand-drawn boxes around
-// ROC-held islands (Kinmen and Matsu sit within a few km of the mainland);
-// swap for coastline polygons if sites ever land on the wrong side.
-const box = (
-  lat: number,
-  lon: number,
-  [s, n, w, e]: [number, number, number, number],
-) => lat >= s && lat <= n && lon >= w && lon <= e;
-const roc: [number, number, number, number][] = [
-  [21.8, 25.4, 119.95, 122.2], // Taiwan, Green Island, Orchid Island
-  [25.4, 25.8, 121.5, 122.2], // Pengjia and northern islets
-  [23.1, 23.85, 119.25, 119.75], // Penghu
-  [24.37, 24.505, 118.21, 118.48], // Kinmen and Lieyu
-  [25.92, 26.3, 119.91, 120.06], // Matsu: Juguang, Nangan, Beigan, Gaodeng
-  [26.32, 26.42, 120.2, 120.55], // Matsu: Liang, Dongyin
-];
+// Territorial control from OSM's Taiwan national boundary (Taiwan, Penghu,
+// Kinmen, Matsu), simplified to ~100 m by tools/build_territory.py.
+const rings = roc.polygons.flat() as [number, number][][];
+// Even-odd over every ring: polygons are disjoint, so inner rings are holes.
+function heldByRoc(lat: number, lon: number) {
+  let inside = false;
+  for (const ring of rings)
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i],
+        [xj, yj] = ring[j];
+      if (
+        yi > lat !== yj > lat &&
+        lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+      )
+        inside = !inside;
+    }
+  return inside;
+}
 export type Affiliation = "friend" | "hostile" | "neutral";
 export const AFFILIATION_NAMES: Record<Affiliation, string> = {
   friend: "Taiwan (ROC) · friendly",
@@ -197,7 +200,7 @@ export function affiliation(place: ReferencePlace): Affiliation {
     lon =
       place.geographic?.longitude ??
       120.35 + place.position[0] / (111320 * Math.cos((23.8 * Math.PI) / 180));
-  if (roc.some((b) => box(lat, lon, b))) return "friend";
+  if (heldByRoc(lat, lon)) return "friend";
   // Yaeyama (Japan) and Batanes (Philippines) fall inside the theater radius.
   if (lon >= 122.5 || (lat < 21.5 && lon > 121)) return "neutral";
   return "hostile";

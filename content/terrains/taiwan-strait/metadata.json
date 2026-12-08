@@ -47,5 +47,6 @@
     3000,
     3500
   ],
-  "sourceReceipt": "elevation-source.json"
+  "sourceReceipt": "elevation-source.json",
+  "buildingManifest": "/terrains/taiwan-strait/buildings/manifest.json"
 }

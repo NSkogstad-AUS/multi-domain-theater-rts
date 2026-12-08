@@ -1,0 +1,20 @@
+{
+  "id": "amphibious-assault-ship",
+  "name": "Amphibious assault ship",
+  "domain": "surface",
+  "maxSpeed": 11,
+  "cruiseSpeed": 8,
+  "acceleration": 0.2,
+  "turnRate": 2,
+  "clearance": 10,
+  "endurance": 604800,
+  "dimensions": [
+    210,
+    28,
+    45
+  ],
+  "sensorRange": 8000,
+  "cargo": 24,
+  "amphibious": true,
+  "description": "Fictional landing ship. Carries 24 vehicles and lands them on a beach within 3 km, or at a harbour."
+}

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 const collapsed = new Set<string>([
   "Platform profile",
   "Terrain and map scale",
+  "Details & sources",
 ]);
 
 /** Inspector section with a disclosure header; `aside` stays clickable. */

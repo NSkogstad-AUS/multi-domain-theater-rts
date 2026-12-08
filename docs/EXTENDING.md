@@ -57,11 +57,11 @@ Optional `dynamics` overrides refine a platform without code:
 
 Speeds are m/s, angles and rates degrees or degrees/s, `spoolTime` seconds and `maxGrade` rise/run. Only `airframe` applies to `air` platforms; each field applies only to its domain. Unknown fields are rejected.
 
-`sensorRange` currently controls only the optional coverage circle. Adding an actual sensor model belongs in a simulation system, with explicit state and testable behavior.
+`sensorRange` drives detection in `backend/sensing.rs` (radar horizon, terrain masking, sea state). Optional `weapons` (`name`, `kind`: `sam` | `aam` | `anti-ship`, `range` m, `speed` m/s, `pk`, `rounds`) let a platform engage detected enemies; see `backend/combat.rs`.
 
 ## Add a scenario
 
-Copy `content/scenarios/coastal-watch.json`, or export the current world from the scenario menu. Keep `schemaVersion: 1`, choose a unique lowercase hyphenated ID, and reference an installed terrain pack:
+Copy `content/scenarios-archive/coastal-watch.json`, or export the current world from the scenario menu. Keep `schemaVersion: 1`, choose a unique lowercase hyphenated ID, and reference an installed terrain pack:
 
 ```json
 {
@@ -70,7 +70,7 @@ Copy `content/scenarios/coastal-watch.json`, or export the current world from th
   "name": "My coastal exercise",
   "subtitle": "A small starting scenario",
   "description": "One observation aircraft and a support vessel.",
-  "terrain": "lofoten",
+  "terrain": "taiwan-strait",
   "startTimeUTC": "2026-06-01T06:00:00Z",
   "assets": [
     {
@@ -138,13 +138,13 @@ Create `content/terrains/<id>/metadata.json` and `elevation.f32`. The ID must ma
 
 `heightfield` must be `/terrains/<id>/elevation.f32`. Samples are row-major little-endian float32 metres relative to the pack's declared vertical reference: row zero is north; column zero is west. The whole grid spans the supplied physical width/height. Sea cells must be negative and deep enough for platform clearance. Land values are positive. Keep provenance and source licensing in the pack.
 
-For sourced seabed, retain the native grid, horizontal CRS, vertical datum, acquisition date and download request. `tools/import_bathymetry.py` demonstrates reprojecting the public Kartverket 50 m grid without smoothing or procedural infill. The 14.2 m combined grid does not imply 14.2 m bathymetric detail. Use `bathymetryResolutionMeters`, `bathymetryCoveragePercent` and `verticalReference` to expose these limits in the console.
+For sourced seabed, retain the native grid, horizontal CRS, vertical datum, acquisition date and download request. Do not smooth or procedurally infill; a fine combined grid does not imply fine bathymetric detail. Use `bathymetryResolutionMeters`, `bathymetryCoveragePercent` and `verticalReference` to expose these limits in the console.
 
-Set `zeroIsNoData: true` to reserve zero for missing coverage. Such cells are omitted from the terrain mesh and block waterborne assets. Sampling is conservative: any interpolation cell touching no-data returns zero, so it cannot turn a hole into a fictitious slope. Do not fabricate depths to fill survey gaps. The Lofoten pack retains chart-datum depths with no tide correction; land and seabed are not transformed to one surveyed vertical datum.
+Set `zeroIsNoData: true` to reserve zero for missing coverage. Such cells are omitted from the terrain mesh and block waterborne assets. Sampling is conservative: any interpolation cell touching no-data returns zero, so it cannot turn a hole into a fictitious slope. Do not fabricate depths to fill survey gaps.
 
 The gateway calculates a revision hash from metadata and heightfield bytes. The engine publishes the metadata belonging to its loaded generation; the browser fetches the revision URL and rebuilds its mesh. Restarting a scenario reuses its loaded terrain; select **Reload content files** after editing a pack.
 
-For close-up detail, use `tools/import_detail_terrain.py` as a pyramid importer example. It retains Kartverket laser-DTM GeoTIFF exports and builds seven local levels at 3.55 m finest spacing. The physics grid remains bounded at 2,048 samples per side. `detailManifest` points to `detail/manifest.json`; `detailRevision` identifies its immutable tile directory. The manifest defines `version: 1`, `segments`, `maxLevel`, extent, min/max elevation, and `tileRoot`. Each tile is `(segments + 1)²` little-endian float32 samples at `<tileRoot>/<level>/<x>-<y>.f32`, with shared border samples. Use a new revision when source data changes.
+For close-up detail, use `tools/import_taiwan.py` as a pyramid importer example. The physics grid remains bounded at 2,048 samples per side. `detailManifest` points to `detail/manifest.json`; `detailRevision` identifies its immutable tile directory. The manifest defines `version: 2`, `segments`, `maxLevel`, extent, min/max elevation, `heightStep` and `tileRoot`. Each tile at `<tileRoot>/<level>/<x>-<y>.h16.gz` holds `(segments + 1)²` shared-border samples as little-endian Int16 multiples of `heightStep`, stored as their 2D difference (sample − left − up + upper-left, wrapping) and gzipped. Encode and read tiles with `tools/height_tiles.py`; the console decodes them in `console/src/scene/heightTiles.ts`. Pick the coarsest `heightStep` below the source's vertical accuracy (Taiwan 0.5 m) that keeps min/max elevation within ±32,767 steps; nonzero heights never round to zero, so sea/land sign and zero-as-no-data are preserved. Use a new revision when source data changes.
 
 `scene/TerrainPyramid.ts` refines according to projected cell size, keeps parents visible until every replacement child is ready, bounds active geometry/cache size, and aborts loads on disposal. Missing-data triangles are omitted independently. Border skirts conceal LOD cracks without changing top-surface heights. Contours use the same tile geometry. Do not use interpolated subdivisions or displacement noise as a substitute for a finer elevation source.
 
@@ -218,6 +218,65 @@ keeps the same east/up/south mapping and true vertical scale as terrain.
 **Cities, roads & airfields** in Layers controls this scenery independently of
 asset visibility and annotations. Retain ODbL attribution when distributing a
 pack or extending these data.
+
+`buildingManifest: "/terrains/<id>/buildings/manifest.json"` optionally adds a
+separate building-only pack. The Taiwan pack supplements OSM with Overture
+release 2026-11-18.0 within 119.2–122.1° E, 21.8–25.5° N. Its 1,476,863 extra
+footprints are drawn from Qian Shi et al.'s East Asian dataset through Overture.
+All currently use explicitly estimated 6 m heights. The original 747,041 OSM
+buildings and all road geometry remain unchanged.
+
+Rebuild after updating OSM scenery with
+`uv run --with overturemaps==2.1.1 --with shapely --with numpy tools/import_building_detail.py`.
+It downloads only the selected region and columns, caches checksummed source
+GeoParquet in `.terrain-import/buildings`, excludes OSM-source duplicates and
+footprints with at least 10% (minimum 2 m²) overlap with existing roof triangles,
+and bakes 4 km tiles through the existing mesh writer. The supplement records
+its OSM source revision; stale supplements report a rebuild while OSM scenery
+remains usable. New footprints never alter the road-routing graph. Keep both
+packs' attribution and source receipts when distributing the runtime.
+
+Fine scenery enters at a projected 0.35 pixels per typical 15 m roof and stays
+until 0.25 pixels to avoid flicker. The renderer permits up to 192 visible tiles
+within 96 MiB of decoded source geometry, with a 256-tile / 160 MiB cache and
+four concurrent requests. The byte limits keep dense cities bounded while
+allowing much broader coverage than a fixed 24-tile cutoff. Building roofs and
+walls write depth in both themes; translucent ink remains for flat map layers.
+
+## Ground road routing
+
+Run `.venv/bin/python tools/build_road_network.py` after rebuilding the Taiwan
+structures. It recovers centerlines from the retained fine road ribbons, joins
+shared endpoints within 0.8 m horizontally and 5 m vertically, and simplifies
+degree-two chains within 0.5 m horizontally and 1 m vertically while preserving
+junctions. No import cache or online routing service is required. Keep the
+generated `roads.json` and `roads-*.bin` parts with the terrain pack; the receipt
+records source revision, SHA-256, counts and ODbL attribution.
+
+The Rust engine loads the graph on the first ground order, checks its checksum
+and structure revision, and uses A* between nearby road projections. Only short
+entry/exit connectors (up to 500 m, checked over known land) leave the mapped
+roads. Disconnected and over-budget orders are rejected atomically. An
+authored patrol without a connected road stays stationary with `route blocked`
+and an explanatory event, so older scenarios still load. A replacement order
+must pass normal road planning. An optional
+`roadPath` in full asset frames carries the computed geometry; original `route`
+destinations remain editable and exportable. Motion frames retain the existing
+protocol. Paths share immutable storage across history frames; the world permits
+16,000 planned road points in total. Hold/resume, patrols, reset and fuel usage
+remain active. Packs without `roads.json` retain waypoint steering.
+
+This is a bidirectional planning graph derived from display geometry. It has no
+one-way, turn, access, weight or bridge-clearance rules, and grade-separated
+connectivity may be incomplete. It neither creates links across missing road
+data nor establishes that a road is suitable for a particular vehicle. Road
+heights follow the mapped geometry, which can differ from the coarse physics
+DEM. The console enters detailed road routes at 12 m per screen pixel and
+returns to destination arrows above 18 m per pixel to avoid zoom flicker.
+
+`tests/test_road_routes.py` checks the native command boundary. The additional
+regional data check is `cargo test --release --lib
+shipped_taipei_roads_route_through_real_connected_segments -- --ignored`.
 
 ## Harbour operations
 

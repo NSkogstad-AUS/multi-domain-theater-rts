@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "scope": "Public fixed-radar station references on Taiwan and Taiwan-held offshore islands. Each ID resolves to a mapped facility point and footprint in places.json, from the MD5-verified 5 December 2026 Taiwan OSM extract retained in places-sources.json. Points represent facilities, not surveyed positions of individual antennas. This is an incomplete reference catalogue, not a current operational inventory. Model associations are dated public evidence, not a verified current order of battle. Historical or conflicting reports do not establish installed equipment at the mapped point.",
+  "reviewedUTC": "2026-12-07",
+  "sources": {
+    "leshan": {
+      "name": "Taiwan INDSR: Leshan phased-array early-warning radar, 10 January 2024",
+      "url": "https://www.indsr.org.tw/focus?pid=2686&typeid=27&uid=11",
+      "published": "2024-01-10"
+    },
+    "dahan": {
+      "name": "Office of the President: visit to Dahan Mountain radar station, 2008",
+      "url": "https://www.president.gov.tw/NEWS/12585"
+    },
+    "dongao": {
+      "name": "Legislative Yuan Gazette: Dong'aoling radar station, volume 102 issue 32, 2013",
+      "url": "https://ppg.ly.gov.tw/ppg/PublicationBulletinDetail/download/communique1/final/pdf/102/32/LCIDC01_1023201_00023.pdf"
+    },
+    "air-force-journal": {
+      "name": "MND Air Force Academic Bimonthly 708, October 2025, p. 66: publicly reported radar sites; table cites 2019 secondary material",
+      "url": "https://www.mnd.gov.tw/en/File/53640#page=21",
+      "published": "2025-10",
+      "underlyingEvidenceDate": "2019-10-13",
+      "locator": "Figure 8, printed page 66 / PDF page 21",
+      "sha256": "7730760d9d47663f9d63df905b16a1b482257019c522eda8decef2e2c29ae360"
+    },
+    "pts-2022": {
+      "name": "PTS guest commentary by Lu Li-shih, 21 February 2022; identifies FPS-117 at Dongyin, Songshan and Dahan",
+      "url": "https://news.pts.org.tw/article/568455",
+      "published": "2022-02-21",
+      "kind": "Guest commentary; source claims are not an official deployment confirmation"
+    },
+    "lm-taiwan": {
+      "name": "Lockheed Martin Taiwan: GE-592 and TPS-117 supply history",
+      "url": "https://www.lockheedmartin.com/en-us/who-we-are/international/taiwan.html",
+      "kind": "Manufacturer history; no site assignments"
+    },
+    "mnd-history": {
+      "name": "MND Tactical Control Wing history: FPS-117, TPS-117, TPS-75V, GE-592 and HADR",
+      "url": "https://www.mnd.gov.tw/en/informationservices/publication/12564",
+      "kind": "Historical unit equipment history; no site assignments"
+    }
+  },
+  "sites": [
+    {
+      "id": "osm:relation/6439539",
+      "name": "Leshan Early-warning Radar Station",
+      "localName": "樂山雷達站",
+      "antennaType": "phased-array",
+      "role": "Long-range early warning",
+      "sources": [
+        "leshan"
+      ],
+      "note": "The published Leshan system is a fixed phased array. The marker represents the mapped station, not a rotating dish or a measured antenna face.",
+      "modelReports": [
+        {
+          "model": "fps-115",
+          "status": "documented",
+          "date": "2024-01-10",
+          "sources": [
+            "leshan",
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified."
+    },
+    {
+      "id": "osm:relation/5945285",
+      "name": "Songshan Radar Station",
+      "localName": "嵩山雷達站",
+      "antennaType": "unspecified",
+      "role": "Radar station",
+      "sources": [
+        "air-force-journal"
+      ],
+      "modelReports": [
+        {
+          "model": "hr-3000",
+          "status": "conflicting",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ],
+          "note": "Historical figure names HR-3000; the 2022 PTS commentary names FPS-117. No current model is selected."
+        },
+        {
+          "model": "fps-117",
+          "status": "conflicting",
+          "date": "2022-02-21",
+          "sources": [
+            "pts-2022"
+          ],
+          "note": "Conflicts with the historical HR-3000 association. Do not interpret the two reports as an equipment count."
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified. Air-force and naval radar facilities can share a locality or station name; the model evidence does not uniquely identify an antenna at this marker."
+    },
+    {
+      "id": "osm:relation/6074452",
+      "name": "Alishan Radar Station",
+      "localName": "阿里山雷達站",
+      "antennaType": "unspecified",
+      "role": "Mapped radar station",
+      "sources": [],
+      "modelReports": [],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified.",
+      "note": "No reliable site-specific equipment designation was established in this audit."
+    },
+    {
+      "id": "osm:relation/5835468",
+      "name": "Eluanbi Air Force Radar Station",
+      "localName": "鵝鑾鼻空軍雷達站",
+      "antennaType": "unspecified",
+      "role": "Radar station",
+      "sources": [
+        "air-force-journal"
+      ],
+      "note": "Military station reference, separate from the nearby civil aviation and weather radar sites.",
+      "modelReports": [
+        {
+          "model": "tps-75v",
+          "status": "historical",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified."
+    },
+    {
+      "id": "osm:way/528148357",
+      "name": "Jialulan Mountain Radar Station",
+      "localName": "加路蘭山雷達站",
+      "antennaType": "unspecified",
+      "role": "Mapped radar station",
+      "sources": [],
+      "modelReports": [],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified.",
+      "note": "No reliable site-specific equipment designation was established in this audit."
+    },
+    {
+      "id": "osm:way/1118937071",
+      "name": "Dagangshan Radar Station",
+      "localName": "大崗山雷達站",
+      "antennaType": "unspecified",
+      "role": "Radar station",
+      "sources": [
+        "air-force-journal"
+      ],
+      "modelReports": [
+        {
+          "model": "ge-592-v1",
+          "status": "historical",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified."
+    },
+    {
+      "id": "osm:way/529638258",
+      "name": "Dongyin Radar Station",
+      "localName": "東引雷達站",
+      "antennaType": "unspecified",
+      "role": "Radar station",
+      "sources": [
+        "air-force-journal"
+      ],
+      "modelReports": [
+        {
+          "model": "fps-117",
+          "status": "reported",
+          "date": "2022-02-21",
+          "sources": [
+            "pts-2022",
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified. Air-force and naval radar facilities can share a locality or station name; the model evidence does not uniquely identify an antenna at this marker."
+    },
+    {
+      "id": "osm:relation/11232857",
+      "name": "Naval Radar Station",
+      "localName": "海軍雷達站",
+      "antennaType": "unspecified",
+      "role": "Mapped naval radar station",
+      "sources": [],
+      "note": "Public-map name is 海軍雷達站. The map describes a military communications facility, so the exact sensor role is unverified. No reliable site-specific equipment designation was established in this audit.",
+      "modelReports": [],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified."
+    },
+    {
+      "id": "osm:relation/14600360",
+      "name": "Wushibi Radar Station",
+      "localName": "烏石鼻雷達站",
+      "antennaType": "unspecified",
+      "role": "Mapped radar station",
+      "sources": [],
+      "modelReports": [],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified.",
+      "note": "No reliable site-specific equipment designation was established in this audit."
+    },
+    {
+      "id": "osm:relation/6359199",
+      "name": "Meilunshan Radar Station",
+      "localName": "美崙山雷達站",
+      "antennaType": "unspecified",
+      "role": "Radar station",
+      "sources": [
+        "air-force-journal"
+      ],
+      "modelReports": [
+        {
+          "model": "fps-117",
+          "status": "historical",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified."
+    },
+    {
+      "id": "osm:way/495122312",
+      "name": "Xiyu Radar Station",
+      "localName": "西嶼雷達站",
+      "antennaType": "unspecified",
+      "role": "Mapped radar station",
+      "sources": [],
+      "modelReports": [],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified.",
+      "note": "No reliable site-specific equipment designation was established in this audit."
+    },
+    {
+      "id": "osm:relation/6585637",
+      "name": "Dahan Mountain Radar Station",
+      "localName": "大漢山雷達站 · 大漢山營區",
+      "antennaType": "unspecified",
+      "role": "Publicly reported radar station",
+      "sources": [
+        "dahan",
+        "air-force-journal"
+      ],
+      "note": "Radar role is documented in public reporting. Placement uses the mapped Dahan Mountain facility reference; individual antenna positions are unresolved.",
+      "modelReports": [
+        {
+          "model": "fps-117",
+          "status": "reported",
+          "date": "2022-02-21",
+          "sources": [
+            "pts-2022",
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified. Air-force and naval radar facilities can share a locality or station name; the model evidence does not uniquely identify an antenna at this marker."
+    },
+    {
+      "id": "osm:relation/5503830",
+      "name": "Dong'aoling Radar Station",
+      "localName": "東澳嶺雷達站 · 東澳嶺營區",
+      "antennaType": "unspecified",
+      "role": "Publicly reported radar station",
+      "sources": [
+        "dongao",
+        "air-force-journal"
+      ],
+      "note": "Radar role is documented in public reporting. Placement uses the mapped Dong'aoling facility reference; individual antenna positions are unresolved.",
+      "modelReports": [
+        {
+          "model": "fps-117",
+          "status": "historical",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ]
+        },
+        {
+          "model": "tps-117",
+          "status": "historical",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified."
+    },
+    {
+      "id": "osm:way/443125089",
+      "name": "Waipu Radar Station",
+      "localName": "外埔雷達站 · 外埔營區",
+      "antennaType": "unspecified",
+      "role": "Publicly reported radar station",
+      "sources": [
+        "air-force-journal"
+      ],
+      "note": "The 2025 journal's historical table names Miaoli Waipu. Placement uses the mapped Waipu facility reference; the cited table does not establish a present-day system assignment.",
+      "modelReports": [
+        {
+          "model": "fps-117",
+          "status": "historical",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ]
+        },
+        {
+          "model": "tps-117",
+          "status": "historical",
+          "date": "2019-10-13",
+          "sources": [
+            "air-force-journal"
+          ]
+        }
+      ],
+      "placementNote": "Mapped facility reference point inside its OSM footprint; individual antenna positions have not been surveyed or independently verified."
+    }
+  ],
+  "modelStatusDefinitions": {
+    "documented": "A named model and station are linked by a primary institutional source on the stated date. Current serviceability and precise antenna position remain unverified.",
+    "reported": "A secondary source explicitly links the named model and station on the stated date. Current assignment is unverified.",
+    "historical": "An older station association reproduced in the October 2025 journal; underlying source dated 13 October 2019. This is not a 2025 or 2026 deployment confirmation.",
+    "conflicting": "Sources give different model associations for the same station name. These are alternatives, not evidence that both models are installed."
+  },
+  "models": {
+    "fps-115": {
+      "name": "AN/FPS-115 (Taiwan SRP / PAVE PAWS)",
+      "aliases": [
+        "FPS-115",
+        "PAVE PAWS",
+        "Taiwan SRP"
+      ],
+      "role": "Long-range early warning",
+      "mobility": "fixed",
+      "sources": [
+        "leshan"
+      ],
+      "note": "Taiwan-specific surveillance-radar installation. The public name does not establish that its configuration matches another country's FPS-115."
+    },
+    "fps-117": {
+      "name": "AN/FPS-117",
+      "aliases": [
+        "FPS-117"
+      ],
+      "role": "Three-dimensional air surveillance",
+      "mobility": "fixed",
+      "sources": [
+        "mnd-history",
+        "air-force-journal"
+      ],
+      "note": "Fleet type is publicly documented; site reports below carry their own dates and evidence status."
+    },
+    "tps-117": {
+      "name": "AN/TPS-117",
+      "aliases": [
+        "TPS-117"
+      ],
+      "role": "Transportable air surveillance",
+      "mobility": "transportable",
+      "sources": [
+        "lm-taiwan",
+        "mnd-history",
+        "air-force-journal"
+      ],
+      "note": "Preserves the TPS-117 designation used in Taiwanese institutional and manufacturer sources. Other accounts use TPS-77; equivalence and configuration are not assumed."
+    },
+    "tps-75v": {
+      "name": "AN/TPS-75V",
+      "aliases": [
+        "TPS-75V",
+        "TPS-75(V)",
+        "AN/TPS-75(V)"
+      ],
+      "role": "Transportable air surveillance",
+      "mobility": "transportable",
+      "sources": [
+        "mnd-history",
+        "air-force-journal"
+      ],
+      "note": "Preserves the variant spelling in Figure 8. A historical station association does not establish a permanent current deployment."
+    },
+    "hr-3000": {
+      "name": "HR-3000 (HADR)",
+      "aliases": [
+        "HR-3000",
+        "HADR"
+      ],
+      "role": "Air-defence surveillance",
+      "mobility": "unspecified",
+      "sources": [
+        "mnd-history",
+        "air-force-journal"
+      ],
+      "note": "Figure 8 identifies HR-3000 at Songshan; a 2022 commentary instead names FPS-117 there. The site association is marked conflicting."
+    },
+    "ge-592-v1": {
+      "name": "GE-592 (V1)",
+      "aliases": [
+        "GE-592",
+        "GE-592 V1"
+      ],
+      "role": "Three-dimensional air surveillance",
+      "mobility": "unspecified",
+      "sources": [
+        "lm-taiwan",
+        "air-force-journal"
+      ],
+      "note": "The manufacturer documents GE-592 supply to Taiwan. The V1 designation and Dagangshan association come from the historical figure; no equivalence with other radar variants is inferred."
+    }
+  }
+}

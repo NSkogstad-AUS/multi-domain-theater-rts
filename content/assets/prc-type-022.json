@@ -1,0 +1,29 @@
+{
+  "id": "prc-type-022",
+  "name": "Type 022 (Houbei) missile boat",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 18.5,
+  "cruiseSpeed": 12.9,
+  "acceleration": 1,
+  "turnRate": 6,
+  "clearance": 3,
+  "endurance": 144000,
+  "dimensions": [
+    42.6,
+    12.2,
+    12
+  ],
+  "sensorRange": 30000,
+  "weapons": [
+    {
+      "name": "YJ-83",
+      "kind": "anti-ship",
+      "range": 180000,
+      "speed": 280,
+      "pk": 0.5,
+      "rounds": 8
+    }
+  ],
+  "description": "Wave-piercing catamaran fast attack craft, 220 t, eight YJ-83. Draft 1.5 m."
+}

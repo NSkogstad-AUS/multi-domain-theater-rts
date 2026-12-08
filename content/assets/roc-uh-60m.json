@@ -1,0 +1,23 @@
+{
+  "id": "roc-uh-60m",
+  "name": "UH-60M Black Hawk",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 82,
+  "cruiseSpeed": 72,
+  "acceleration": 5,
+  "turnRate": 30,
+  "climbRate": 10,
+  "clearance": 60,
+  "endurance": 8280,
+  "dimensions": [
+    19.8,
+    16.4,
+    5.1
+  ],
+  "sensorRange": 3500,
+  "dynamics": {
+    "airframe": "rotary"
+  },
+  "description": "ROC Army and air-force utility and search-and-rescue helicopter."
+}

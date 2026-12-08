@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "sha256": "cca0f02e83e5e362bff5c7e8ab77716ec0d9efd56c59657a57b05190ac1c5316",
+  "nodes": 6352890,
+  "edges": 6836352,
+  "bytes": 130925508,
+  "sourceRevision": "fcffc710df987cc0",
+  "sourceMeshes": 3444,
+  "source": "Mapped OpenStreetMap road geometry retained in structures/manifest.json",
+  "attribution": "\u00a9 OpenStreetMap contributors",
+  "license": "ODbL-1.0",
+  "sourceUrl": "https://www.openstreetmap.org/copyright",
+  "note": "Bidirectional planning graph from mapped road ribbons, with at-grade geometric crossings restored and dangling junction endpoints joined within 2.5 m horizontally and 3 m vertically. No one-way, turn, access, weight or bridge-clearance restrictions. Grade-separated topology may be incomplete. No invented long-distance or cross-water links.",
+  "centerlineSimplificationMeters": 0.5,
+  "heightSimplificationMeters": 1.0,
+  "junctionsPreserved": true,
+  "parts": [
+    "roads-0.bin",
+    "roads-1.bin",
+    "roads-2.bin",
+    "roads-3.bin"
+  ],
+  "geometricJunctions": {
+    "crossingsRestored": 401919,
+    "endpointGapsRestored": 478341,
+    "maxHeightDifferenceMeters": 3.0,
+    "maxEndpointGapMeters": 2.5
+  }
+}

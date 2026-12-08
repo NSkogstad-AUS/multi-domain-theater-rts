@@ -1,0 +1,149 @@
+/* Dark declarations retain their reference palette as token fallbacks.
+   Day mode remaps the same surface, ink and status roles across the console. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e8e8e5;
+  --panel: #f5f5f3;
+  --raised: #e6e6e2;
+  --line: #72726c;
+  --text: #262626;
+  --muted: #50504d;
+  --green: #105d31;
+  --orange: #79410d;
+  --blue: #255183;
+  --theme-canvas: var(--bg);
+  --theme-panel: var(--panel);
+  --theme-surface: var(--raised);
+  --theme-hover: #d3d3ce;
+  --theme-selected: #cecec8;
+  --theme-line: var(--line);
+  --theme-text: var(--text);
+  --theme-muted: var(--muted);
+  --theme-success: var(--green);
+  --theme-success-surface: #dcece0;
+  --theme-warning: var(--orange);
+  --theme-warning-surface: #f5e8d5;
+  --theme-danger: #922e23;
+  --theme-danger-surface: #f7e2dd;
+  --theme-blue: var(--blue);
+  --theme-blue-surface: #dfe9f4;
+  --theme-shadow: #0002;
+  --theme-map-halo: #fffffff0;
+  --team-blue: var(--blue);
+  --team-red: var(--theme-danger);
+  --team-neutral: var(--green);
+}
+
+[data-theme="light"] ::selection {
+  background: #c8dcca;
+  color: #1c3422;
+}
+
+[data-theme="light"] :is(.asset-marker, .reference-site, .place-label) {
+  text-shadow: none;
+}
+
+[data-theme="light"] :is(.reference-symbol, .marker-symbol) svg {
+  filter: none;
+  width: 28px;
+  height: 28px;
+}
+
+[data-theme="light"]
+  :is(.reference-symbol, .marker-symbol)
+  svg
+  > g:first-child {
+  fill: var(--map-symbol-fill, #f8f8f5);
+}
+
+[data-theme="light"] :is(.affiliation-friend, .team-blue) {
+  --map-symbol-fill: #eef3f9;
+}
+[data-theme="light"] :is(.affiliation-hostile, .team-red) {
+  --map-symbol-fill: #fbeeea;
+}
+[data-theme="light"] :is(.affiliation-neutral, .team-neutral) {
+  --map-symbol-fill: #eef5ec;
+}
+
+[data-theme="light"] .asset-marker {
+  margin-left: -14px;
+  margin-top: -14px;
+}
+[data-theme="light"] .marker-symbol {
+  width: 28px;
+  height: 28px;
+}
+[data-theme="light"] button.reference-site {
+  margin-left: -18px;
+  margin-top: -18px;
+}
+
+[data-theme="light"] :is(.marker-copy, .reference-name) {
+  background: #f5f5f3;
+  padding: 1px 3px;
+}
+[data-theme="light"] .marker-copy {
+  gap: 2px;
+}
+[data-theme="light"] .marker-name {
+  font-weight: 500;
+}
+[data-theme="light"] .marker-detail {
+  color: var(--muted);
+  opacity: 1;
+}
+
+[data-theme="light"] button.geographic-label {
+  margin-left: 0;
+}
+[data-theme="light"] .place-label.city-label {
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+[data-theme="light"] :is(.view-state, .map-legend) {
+  background: #e8e8e5;
+  padding: 3px 5px;
+}
+
+[data-theme="light"] .depth-unknown-swatch {
+  background: repeating-linear-gradient(135deg, #c5c5c0 0 3px, #7b7b75 3px 4px);
+}
+
+[data-theme="light"] .switch-row input::before {
+  background: #fff;
+}
+
+[data-theme="light"] .team-dot.blue {
+  background: var(--blue);
+}
+[data-theme="light"] .team-dot.red {
+  background: var(--theme-danger);
+}
+[data-theme="light"] .team-dot.neutral {
+  background: var(--green);
+}
+[data-theme="light"] .switch-row input:checked {
+  background: var(--green);
+}
+
+.transport-status .theme-trigger svg {
+  display: block;
+}
+
+/* Dark mode: give map symbols and their labels a dark backing so they stay
+   legible over grey streets and building roofs. */
+[data-theme="dark"] :is(.reference-symbol, .marker-symbol) svg {
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000);
+}
+[data-theme="dark"] :is(.reference-symbol, .marker-symbol) svg > g:first-child {
+  fill: #0d1014e6;
+}
+[data-theme="dark"] :is(.marker-copy, .reference-name) {
+  background: #0d1014d9;
+  padding: 1px 4px;
+}
+[data-theme="dark"] :is(.asset-marker, .reference-site) {
+  text-shadow: none;
+}

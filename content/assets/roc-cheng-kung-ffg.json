@@ -1,0 +1,37 @@
+{
+  "id": "roc-cheng-kung-ffg",
+  "name": "Cheng Kung-class frigate",
+  "operator": "ROC",
+  "domain": "surface",
+  "maxSpeed": 14.9,
+  "cruiseSpeed": 10.3,
+  "acceleration": 0.5,
+  "turnRate": 3,
+  "clearance": 9,
+  "endurance": 720000,
+  "dimensions": [
+    138.1,
+    13.7,
+    30
+  ],
+  "sensorRange": 150000,
+  "weapons": [
+    {
+      "name": "SM-1MR",
+      "kind": "sam",
+      "range": 40000,
+      "speed": 900,
+      "pk": 0.5,
+      "rounds": 40
+    },
+    {
+      "name": "Hsiung Feng II",
+      "kind": "anti-ship",
+      "range": 160000,
+      "speed": 280,
+      "pk": 0.5,
+      "rounds": 8
+    }
+  ],
+  "description": "Taiwan-built Oliver Hazard Perry derivative, 4,100 t. SM-1 and Hsiung Feng II/III. Draft 6.7 m."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "prc-ztz-99a",
+  "name": "ZTZ-99A main battle tank",
+  "operator": "PRC",
+  "domain": "ground",
+  "maxSpeed": 19.4,
+  "cruiseSpeed": 8.3,
+  "acceleration": 1.0,
+  "turnRate": 30,
+  "clearance": 1,
+  "endurance": 43200,
+  "dimensions": [
+    11,
+    3.5,
+    2.4
+  ],
+  "sensorRange": 4000,
+  "description": "PLA Army heavy main battle tank, 125 mm gun. Crosses water only aboard a landing ship or ferry."
+}

@@ -13,7 +13,12 @@ export const DEFAULT_VIEW: ViewOptions = {
   ports: true,
   militarySites: true,
   threats: false,
+  friendlyRadarRings: true,
+  radarSweep: true,
+  gridInspect: false,
+  weather: null,
   domains: { air: true, surface: true, subsurface: true, ground: true },
+  viewSide: "all",
 };
 const VIEW_KEY = "theater.display.v1";
 
@@ -22,6 +27,10 @@ export function readViewOptions(
 ): ViewOptions {
   const result = { ...DEFAULT_VIEW, domains: { ...DEFAULT_VIEW.domains } };
   try {
+    // Until chosen, the sweep follows the system reduced-motion preference.
+    result.radarSweep = !globalThis.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     const saved = JSON.parse(
       (storage ?? localStorage).getItem(VIEW_KEY) ?? "null",
     );
@@ -38,8 +47,16 @@ export function readViewOptions(
       "ports",
       "militarySites",
       "threats",
+      "friendlyRadarRings",
+      "radarSweep",
+      "gridInspect",
     ] as const)
       if (typeof saved?.[key] === "boolean") result[key] = saved[key];
+    // Same ids as WEATHER_LAYER_IDS; this module stays import-free for its tests.
+    if (["wind", "current", "waves", "cloud", "sst"].includes(saved?.weather))
+      result.weather = saved.weather;
+    if (["all", "blue", "red"].includes(saved?.viewSide))
+      result.viewSide = saved.viewSide;
     // Older preferences used one switch for both asset and place labels.
     if (
       typeof saved?.placeLabels !== "boolean" &&
@@ -112,8 +129,7 @@ export type Shortcut =
   | "escape"
   | "rate1"
   | "rate4"
-  | "rate16"
-  | "mapOnly";
+  | "rate16";
 
 export function shortcutFor(event: KeyboardEvent): Shortcut | undefined {
   if (
@@ -147,7 +163,6 @@ export function shortcutFor(event: KeyboardEvent): Shortcut | undefined {
       t: "topDown",
       l: "labels",
       r: "routes",
-      m: "mapOnly",
       b: "bathymetry",
       "/": "search",
       "[": "previous",

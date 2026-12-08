@@ -56,6 +56,34 @@ The supplied reference is the visual authority. The work surface is a black void
 
 ## Colors
 
+### Appearance modes
+
+The command bar's sun/moon control switches between light and dark mode. Start
+with the system appearance until a choice is saved locally; keep that choice on
+reload. Dark mode retains the reference palette. Light mode uses pale neutral
+chrome, dark text, a light gray map surround and ocean, and darker affiliation
+colors for readable annotations. Keep terrain shading, true elevations, weather
+scales and tactical symbol shapes consistent across modes. Panels, popovers,
+inputs, focus indicators and map overlays use the same theme roles.
+
+Day-mode relief uses gray land and a mid-light seabed with directional hillshade
+from a low northwest light, including the subsurface cutaway. Preserve visible
+slope contrast after tone mapping instead of lifting the relief toward white.
+Dark gray coastlines separate land and water; grid and interior contours remain
+subdued. Minor land contours fade at regional scale. Roads and built-up areas
+use translucent neutral ink in day mode, becoming quieter as the camera pulls
+back. The ocean surface shares the terrain's logarithmic depth calculation so
+surface and cutaway views remain distinct. Symbols use sharp vector
+strokes, pale affiliation fills and opaque label backings, without blurred
+shadows or glows. Their screen positions align to physical pixels in light mode.
+
+Keep building roofs and walls opaque with depth writing in both themes so
+dense neighborhoods retain crisp silhouettes and proper occlusion. Building
+coverage comes from sourced footprints; missing heights are documented
+estimates. Stream nearby detail with a byte budget rather than hiding whole
+neighborhoods at a small tile-count cutoff. Flat streets and area fills retain
+their quieter translucent treatment in light mode.
+
 The scene remains neutral. Land shading comes from elevation, slope and neutral lighting; water is charcoal. White coastline outlines separate islands from sea. Affiliation colors identify friendly, opposing and neutral units across markers, routes and stems.
 
 Interior contours blend into their surfaces: soft dark gray on land and subdued mid-gray over water, with low opacity and only a modest emphasis on major levels. Keep them secondary to relief, labels and units. Reserve bright linework for the coastline rather than seabed contours.
@@ -76,6 +104,18 @@ The terrain is the dominant work area. One command bar carries everything global
 
 ## Elevation & Depth
 
+The ocean surface, seabed and mapped harbour water share one display-referred
+grayscale palette with one base tone across the entire sea in each theme.
+Depth must not change that base tone. Use subdued slope lighting, true-scale
+geometry, contours and metre labels to show bathymetry. Terrain applies the sea
+palette after tone mapping so it agrees with the custom water shader. The
+legend explains the units and source. Derived NOAA isolines include 10–200 m
+intervals for the Taiwan Strait. Long 50 and
+100 m lines remain visible regionally; short loops and minor contours appear
+on approach. Bounded, collision-spaced labels state metres below sea level.
+Keep real geometry at 1:1 and identify the source and native grid spacing in
+the depth legend. No fabricated terrain or depths may be added.
+
 Use flat panels separated by single gray rules. Popovers alone have a soft offset shadow. The 3D scene provides depth through geometry and lighting. Camera transitions use a short ease-out and remain interruptible.
 
 ## Shapes
@@ -85,6 +125,12 @@ Controls are compact rectangles with nearly square corners. Map annotations are 
 ## Components
 
 Buttons retain conventional native action language and visible disabled/focus states. The inspector uses paired label/value rows and compact route entries. Tactical asset symbols stay clickable at every zoom level, including when names are hidden. Focus and follow move the camera to their physical positions; vehicle meshes are absent.
+
+Ground road orders use a simple destination arrow at regional scales. Once
+streets are readable (12 m per screen pixel), show the actual mapped route and
+ordered waypoint markers instead. Keep it visible until zooming out past 18 m
+per pixel. Patrol arrows target the next stop. This switch changes presentation
+only; road guidance continues at every zoom level and in both color themes.
 
 ## Do's and Don'ts
 

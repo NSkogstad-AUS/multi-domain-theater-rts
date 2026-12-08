@@ -1,0 +1,143 @@
+{
+  "note": "Planning figures for hostile sites. Ranges are publicly reported values for each system type, not intelligence about any site. Which system a site is modelled with is an exercise assumption. A site listed in `sites` (catalogue id from places.json -> system id) uses that system. Every other site gets a generic class from its catalogue name alone: radar stations -> defaults.radar, 反舰/岸基/CDMF names -> defaults.antiShip, 防空/地空/air defence names -> defaults.airDefence. Weather and OTH radars and mobile units (missile boats) are not drawn. The console labels these as rule-based exercise assumptions.",
+  "defaults": {
+    "radar": "generic-surveillance-radar",
+    "antiShip": "generic-anti-ship",
+    "airDefence": "generic-long-range-sam"
+  },
+  "systems": {
+    "generic-surveillance-radar": {
+      "name": "Generic coastal surveillance radar",
+      "kind": "radar",
+      "role": "Surveillance radar",
+      "range": 300000,
+      "reported": "Nominal planning assumption, not a sourced figure for any system.",
+      "sources": []
+    },
+    "generic-anti-ship": {
+      "name": "Generic coastal anti-ship missile",
+      "kind": "missile",
+      "role": "Coastal anti-ship missile",
+      "range": 280000,
+      "reported": "Conservative default: the 280 km stated for the export C-602; the domestic YJ-62 is reported longer.",
+      "sources": [
+        {
+          "name": "Wikipedia: YJ-62 / C-602",
+          "url": "https://en.wikipedia.org/wiki/YJ-62"
+        }
+      ]
+    },
+    "generic-long-range-sam": {
+      "name": "Generic long-range SAM",
+      "kind": "missile",
+      "role": "Long-range surface-to-air missile",
+      "range": 200000,
+      "reported": "Conservative default: the ~200 km reported for the HQ-9 family; the HQ-9B is reported longer. Not a claim about what any site holds.",
+      "sources": [
+        {
+          "name": "Wikipedia: HQ-9",
+          "url": "https://en.wikipedia.org/wiki/HQ-9"
+        },
+        {
+          "name": "Janes: China deploys upgraded HQ-9B",
+          "url": "https://www.janes.com/defence-news/news-detail/china-deploys-upgraded-hq-9b-surface-to-air-missile"
+        }
+      ]
+    },
+    "jy-27a": {
+      "name": "JY-27A",
+      "kind": "radar",
+      "role": "Long-range VHF surveillance radar",
+      "range": 500000,
+      "reported": "About 500 km instrumented range is the most cited figure; not officially confirmed. Claims against stealth aircraft are lower and unverified.",
+      "sources": [
+        {
+          "name": "Quwa: JY-27A",
+          "url": "https://quwa.org/2019/11/21/pakistan-apparently-received-a-jy-27a-radar-from-china/"
+        },
+        {
+          "name": "JHU APL: South China Sea air and surface radar",
+          "url": "https://www.jhuapl.edu/Content/documents/AirandSurfaceRadar.pdf"
+        }
+      ]
+    },
+    "ylc-8b": {
+      "name": "YLC-8B",
+      "kind": "radar",
+      "role": "Long-range UHF surveillance radar",
+      "range": 500000,
+      "reported": "Over 500 km against aircraft is the most consistent figure; reports differ on band and range (one source gives 200 km).",
+      "sources": [
+        {
+          "name": "GlobalSecurity: China military radar",
+          "url": "https://www.globalsecurity.org/military/world/china/radar-intro.htm"
+        },
+        {
+          "name": "Defence Security Asia: YLC-8B",
+          "url": "https://defencesecurityasia.com/en/china-iran-ylc-8b-anti-stealth-radar-f35-b2-middle-east-airpower-shift/"
+        }
+      ]
+    },
+    "yj-62": {
+      "name": "YJ-62",
+      "kind": "missile",
+      "role": "Coastal anti-ship missile",
+      "range": 400000,
+      "reported": "About 400 km in reference sources; no official figure. The export C-602 is 280 km.",
+      "sources": [
+        {
+          "name": "Wikipedia: YJ-62",
+          "url": "https://en.wikipedia.org/wiki/YJ-62"
+        },
+        {
+          "name": "Janes: PLA exercises with YJ-62",
+          "url": "https://www.janes.com/defence-news/news-detail/pla-exercises-with-yj-62-anti-ship-missile-in-northern-theater-command"
+        }
+      ]
+    },
+    "yj-12b": {
+      "name": "YJ-12B",
+      "kind": "missile",
+      "role": "Coastal supersonic anti-ship missile",
+      "range": 460000,
+      "reported": "Land-based variant listed at 460 km; earlier estimates were 250-400 km. The export CM-302 is 280 km.",
+      "sources": [
+        {
+          "name": "Wikipedia: YJ-12",
+          "url": "https://en.wikipedia.org/wiki/YJ-12"
+        }
+      ]
+    },
+    "hq-9b": {
+      "name": "HQ-9B",
+      "kind": "missile",
+      "role": "Long-range surface-to-air missile",
+      "range": 250000,
+      "reported": "Most detailed sources give 250-260 km; Janes says at least 200 km, some sources 300 km.",
+      "sources": [
+        {
+          "name": "Wikipedia: HQ-9",
+          "url": "https://en.wikipedia.org/wiki/HQ-9"
+        },
+        {
+          "name": "Janes: China deploys upgraded HQ-9B",
+          "url": "https://www.janes.com/defence-news/news-detail/china-deploys-upgraded-hq-9b-surface-to-air-missile"
+        }
+      ]
+    },
+    "hq-16b": {
+      "name": "HQ-16B",
+      "kind": "missile",
+      "role": "Medium-range surface-to-air missile",
+      "range": 70000,
+      "reported": "About 70 km for the HQ-16B; the baseline HQ-16 is 40 km.",
+      "sources": [
+        {
+          "name": "Wikipedia: HQ-16",
+          "url": "https://en.wikipedia.org/wiki/HQ-16"
+        }
+      ]
+    }
+  },
+  "sites": {}
+}

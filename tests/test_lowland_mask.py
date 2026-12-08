@@ -1,10 +1,12 @@
 """Coastline side rule for the display-only lowland mask."""
 import json
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / 'content/terrains/taiwan-strait'
+sys.path.insert(0, str(ROOT / 'tools'))
 
 try:
     import shapely

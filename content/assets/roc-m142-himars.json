@@ -1,0 +1,19 @@
+{
+  "id": "roc-m142-himars",
+  "name": "M142 HIMARS",
+  "operator": "ROC",
+  "domain": "ground",
+  "maxSpeed": 23.6,
+  "cruiseSpeed": 13.9,
+  "acceleration": 1.4,
+  "turnRate": 35,
+  "clearance": 1,
+  "endurance": 36000,
+  "dimensions": [
+    7,
+    2.4,
+    3.2
+  ],
+  "sensorRange": 2000,
+  "description": "Wheeled rocket launcher (GMLRS to about 80 km, ATACMS to 300 km). Crosses water only aboard a landing ship or ferry."
+}

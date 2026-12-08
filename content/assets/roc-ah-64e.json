@@ -1,0 +1,23 @@
+{
+  "id": "roc-ah-64e",
+  "name": "AH-64E Apache Guardian",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 81,
+  "cruiseSpeed": 74,
+  "acceleration": 5,
+  "turnRate": 30,
+  "climbRate": 12,
+  "clearance": 60,
+  "endurance": 9000,
+  "dimensions": [
+    17.7,
+    14.6,
+    3.9
+  ],
+  "sensorRange": 8000,
+  "dynamics": {
+    "airframe": "rotary"
+  },
+  "description": "ROC Army attack helicopter. Longbow fire-control radar; Hellfire and Stinger."
+}

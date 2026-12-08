@@ -1,0 +1,20 @@
+{
+  "id": "roc-e-2k",
+  "name": "E-2K Hawkeye",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 180,
+  "cruiseSpeed": 132,
+  "acceleration": 5,
+  "turnRate": 8,
+  "climbRate": 12,
+  "clearance": 200,
+  "endurance": 21600,
+  "dimensions": [
+    17.6,
+    24.6,
+    5.6
+  ],
+  "sensorRange": 200000,
+  "description": "ROCAF airborne early warning aircraft. APS-145 radar reported to about 550 km; shown capped at 200 km."
+}

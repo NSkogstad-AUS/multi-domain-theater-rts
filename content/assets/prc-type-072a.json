@@ -1,0 +1,21 @@
+{
+  "id": "prc-type-072a",
+  "name": "Type 072A (Yuting II) LST",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 8.7,
+  "cruiseSpeed": 6.2,
+  "acceleration": 0.25,
+  "turnRate": 3,
+  "clearance": 5,
+  "endurance": 1080000,
+  "dimensions": [
+    119.5,
+    16.4,
+    20
+  ],
+  "sensorRange": 15000,
+  "cargo": 10,
+  "amphibious": true,
+  "description": "Tank landing ship, 4,800 t. Beaches directly through a bow ramp; about 10 tanks. Draft 3.2 m."
+}

@@ -36,7 +36,8 @@ struct Options {
     port: u16,
     scenario: String,
     content: PathBuf,
-    log: PathBuf,
+    /// Recording file; none unless `--log` is given (a long run records gigabytes).
+    log: Option<PathBuf>,
     replay: Option<PathBuf>,
     speed: f64,
 }
@@ -44,17 +45,16 @@ impl Options {
     fn parse() -> Result<Self> {
         let mut result = Self {
             port: 8765,
-            scenario: "northern-passage".into(),
+            scenario: "taiwan-strait".into(),
             content: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"),
-            log: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join(format!("logs/theater-{}.jsonl", uuid::Uuid::new_v4())),
+            log: None,
             replay: None,
             speed: 1.,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             if arg == "--help" || arg == "-h" {
-                println!("theater-server [--port 8765] [--scenario northern-passage] [--content PATH] [--log PATH] [--replay PATH] [--speed 1]");
+                println!("theater-server [--port 8765] [--scenario taiwan-strait] [--content PATH] [--log PATH] [--replay PATH] [--speed 1]");
                 std::process::exit(0);
             }
             let value = args
@@ -64,7 +64,7 @@ impl Options {
                 "--port" => result.port = value.parse()?,
                 "--scenario" => result.scenario = value,
                 "--content" => result.content = value.into(),
-                "--log" => result.log = value.into(),
+                "--log" => result.log = Some(value.into()),
                 "--replay" => result.replay = Some(value.into()),
                 "--speed" => result.speed = value.parse()?,
                 _ => bail!("Unknown option: {arg}"),
@@ -140,12 +140,13 @@ struct AppState {
     stop: watch::Receiver<bool>,
 }
 
-struct Recorder {
-    sender: mpsc::SyncSender<String>,
-    worker: std::thread::JoinHandle<Result<()>>,
-}
+/// Writes recordings on a worker thread; does nothing without a path.
+struct Recorder(Option<(mpsc::SyncSender<String>, std::thread::JoinHandle<Result<()>>)>);
 impl Recorder {
-    fn open(path: &PathBuf) -> Result<Self> {
+    fn open(path: Option<&PathBuf>) -> Result<Self> {
+        let Some(path) = path else {
+            return Ok(Self(None));
+        };
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
@@ -171,20 +172,26 @@ impl Recorder {
             writer.flush()?;
             Ok(())
         });
-        Ok(Self { sender, worker })
+        Ok(Self(Some((sender, worker))))
     }
     fn record(&self, kind: &str, data: &str) -> Result<()> {
+        let Some((sender, _)) = &self.0 else {
+            return Ok(());
+        };
         let row = format!(
             "{{\"recorded_at\":{},\"kind\":\"{kind}\",\"data\":{data}}}\n",
             timestamp()
         );
-        self.sender.try_send(row).context(
+        sender.try_send(row).context(
             "Recording cannot keep up or its writer failed; stopping to avoid incomplete logs",
         )
     }
     fn close(self) -> Result<()> {
-        drop(self.sender);
-        self.worker
+        let Some((sender, worker)) = self.0 else {
+            return Ok(());
+        };
+        drop(sender);
+        worker
             .join()
             .map_err(|_| anyhow::anyhow!("Recording thread panicked"))?
     }
@@ -381,7 +388,7 @@ fn live(
     latest: watch::Sender<Option<PublishedFrame>>,
     stop: Arc<AtomicBool>,
 ) -> Result<()> {
-    let recorder = Recorder::open(&options.log)?;
+    let recorder = Recorder::open(options.log.as_ref())?;
     let session = uuid::Uuid::new_v4().to_string();
     let result = (|| {
         let mut deadline = Instant::now();

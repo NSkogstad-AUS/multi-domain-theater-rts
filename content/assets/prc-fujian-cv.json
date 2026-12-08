@@ -1,0 +1,19 @@
+{
+  "id": "prc-fujian-cv",
+  "name": "Fujian (Type 003) carrier",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 15.4,
+  "cruiseSpeed": 9.3,
+  "acceleration": 0.15,
+  "turnRate": 1.5,
+  "clearance": 14,
+  "endurance": 1209600,
+  "dimensions": [
+    316,
+    76,
+    65
+  ],
+  "sensorRange": 200000,
+  "description": "Conventionally powered catapult carrier, about 80,000 t, commissioned 2025. J-35, J-15T and KJ-600 air wing. Draft about 11 m."
+}

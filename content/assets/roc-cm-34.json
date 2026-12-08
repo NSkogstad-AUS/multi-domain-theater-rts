@@ -1,0 +1,19 @@
+{
+  "id": "roc-cm-34",
+  "name": "CM-34 Clouded Leopard",
+  "operator": "ROC",
+  "domain": "ground",
+  "maxSpeed": 27.8,
+  "cruiseSpeed": 13.9,
+  "acceleration": 1.6,
+  "turnRate": 35,
+  "clearance": 1,
+  "endurance": 28800,
+  "dimensions": [
+    8,
+    2.7,
+    2.7
+  ],
+  "sensorRange": 3000,
+  "description": "Taiwan-built 8x8 infantry fighting vehicle, 30 mm cannon. Crosses water only aboard a landing ship or ferry."
+}

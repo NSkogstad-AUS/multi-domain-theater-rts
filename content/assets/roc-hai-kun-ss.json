@@ -1,0 +1,20 @@
+{
+  "id": "roc-hai-kun-ss",
+  "name": "Hai Kun-class submarine",
+  "operator": "ROC",
+  "domain": "subsurface",
+  "maxSpeed": 10.3,
+  "cruiseSpeed": 4.1,
+  "acceleration": 0.2,
+  "turnRate": 4,
+  "climbRate": 1.5,
+  "clearance": 18,
+  "endurance": 1814400,
+  "dimensions": [
+    70,
+    8,
+    14
+  ],
+  "sensorRange": 30000,
+  "description": "Indigenous diesel-electric attack submarine (SS-711, sea trials 2025). Figures are published estimates."
+}
