@@ -44,7 +44,7 @@ impl Options {
     fn parse() -> Result<Self> {
         let mut result = Self {
             port: 8765,
-            scenario: "northern-passage".into(),
+            scenario: "taiwan-strait".into(),
             content: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"),
             log: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join(format!("logs/theater-{}.jsonl", uuid::Uuid::new_v4())),
@@ -54,7 +54,7 @@ impl Options {
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             if arg == "--help" || arg == "-h" {
-                println!("theater-server [--port 8765] [--scenario northern-passage] [--content PATH] [--log PATH] [--replay PATH] [--speed 1]");
+                println!("theater-server [--port 8765] [--scenario taiwan-strait] [--content PATH] [--log PATH] [--replay PATH] [--speed 1]");
                 std::process::exit(0);
             }
             let value = args
