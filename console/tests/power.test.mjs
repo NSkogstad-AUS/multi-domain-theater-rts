@@ -186,6 +186,12 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
     );
     await fixture("terrains/test/elevation.f32", Buffer.from([1, 2, 3, 4]));
     await fixture("terrains/test/ATTRIBUTION.md", "Source attribution");
+    await fixture("terrains/test/roads.json", '{"parts":["roads-0.bin"]}');
+    await fixture("terrains/test/roads-0.bin", Buffer.from([1, 4, 7, 9]));
+    await fixture(
+      "terrains/test/roads.bin",
+      "unpackaged authoring intermediate",
+    );
     await fixture(
       `terrains/test/detail/${revision}/0/0-0.h16.gz`,
       Buffer.from([5, 6, 7, 8]),
@@ -212,6 +218,30 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
     );
     await fixture("terrains/test/structures/old.bin", "obsolete city revision");
     await fixture(
+      "terrains/test/buildings/manifest.json",
+      JSON.stringify({
+        tiles: [{ file: `${revision}.bin` }],
+        overviews: [],
+        overview: null,
+      }),
+    );
+    await fixture(
+      `terrains/test/buildings/${revision}.bin`,
+      Buffer.from([4, 6, 8]),
+    );
+    await fixture(
+      "terrains/test/buildings/sources.json",
+      '{"license":"ODbL-1.0"}',
+    );
+    await fixture(
+      "terrains/test/buildings/ATTRIBUTION.md",
+      "Overture building attribution",
+    );
+    await fixture(
+      "terrains/test/buildings/old.bin",
+      "obsolete building revision",
+    );
+    await fixture(
       "terrains/test/clouds-test/manifest.json",
       JSON.stringify({
         frames: [{ file: "20260601T0600.png" }],
@@ -237,6 +267,8 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
       "scenarios/test.json",
       "terrains/test/elevation.f32",
       "terrains/test/ATTRIBUTION.md",
+      "terrains/test/roads.json",
+      "terrains/test/roads-0.bin",
       `terrains/test/detail/${revision}/0/0-0.h16.gz`,
       "terrains/test/detail/manifest.json",
       "terrains/test/land-source/receipt.json",
@@ -244,6 +276,10 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
       `terrains/test/structures/${revision}.bin`,
       "terrains/test/structures/sources.json",
       "terrains/test/structures/ATTRIBUTION.md",
+      "terrains/test/buildings/manifest.json",
+      `terrains/test/buildings/${revision}.bin`,
+      "terrains/test/buildings/sources.json",
+      "terrains/test/buildings/ATTRIBUTION.md",
       "terrains/test/clouds-test/manifest.json",
       "terrains/test/clouds-test/20260601T0600.png",
     ])
@@ -254,9 +290,11 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
     for (const file of [
       "land-source/source.tif",
       "land.f32",
+      "roads.bin",
       "bathymetry-50m.asc",
       "detail/old/0/0-0.h16.gz",
       "structures/old.bin",
+      "buildings/old.bin",
       "clouds-test/full-disk.nc",
       "clouds-test/20260601T0600.json",
     ])

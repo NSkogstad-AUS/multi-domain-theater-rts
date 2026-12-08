@@ -30,6 +30,7 @@ export function copyRuntimeContent(source, destination) {
     for (const name of readdirSync(from))
       if (
         name === "elevation.f32" ||
+        /^roads-\d+\.bin$/.test(name) ||
         name === "ATTRIBUTION.md" ||
         name.endsWith(".json")
       )
@@ -61,33 +62,34 @@ export function copyRuntimeContent(source, destination) {
         join(to, "land-source/receipt.json"),
       );
     }
-    const structures = join(from, "structures");
-    if (existsSync(join(structures, "manifest.json"))) {
-      const manifest = JSON.parse(
-        readFileSync(join(structures, "manifest.json"), "utf8"),
-      );
-      const files = [
-        manifest.overview,
-        ...(manifest.overviews ?? []),
-        ...manifest.tiles,
-      ]
-        .filter(Boolean)
-        .map((entry) => entry.file);
-      if (!files.every((file) => /^[a-f0-9]{16}\.bin(?:\.gz)?$/.test(file)))
-        throw new Error(`Unsupported mapped structure path for ${entry.name}`);
-      mkdirSync(join(to, "structures"), { recursive: true });
-      for (const file of new Set([
-        "manifest.json",
-        "sources.json",
-        "ATTRIBUTION.md",
-        ...files,
-      ]))
-        cpSync(join(structures, file), join(to, "structures", file));
-      if (existsSync(join(structures, "sites.json")))
-        cpSync(
-          join(structures, "sites.json"),
-          join(to, "structures/sites.json"),
+    for (const layer of ["structures", "buildings"]) {
+      const structures = join(from, layer);
+      if (existsSync(join(structures, "manifest.json"))) {
+        const manifest = JSON.parse(
+          readFileSync(join(structures, "manifest.json"), "utf8"),
         );
+        const files = [
+          manifest.overview,
+          ...(manifest.overviews ?? []),
+          ...manifest.tiles,
+        ]
+          .filter(Boolean)
+          .map((entry) => entry.file);
+        if (!files.every((file) => /^[a-f0-9]{16}\.bin(?:\.gz)?$/.test(file)))
+          throw new Error(
+            `Unsupported mapped structure path for ${entry.name}`,
+          );
+        mkdirSync(join(to, layer), { recursive: true });
+        for (const file of new Set([
+          "manifest.json",
+          "sources.json",
+          "ATTRIBUTION.md",
+          ...files,
+        ]))
+          cpSync(join(structures, file), join(to, layer, file));
+        if (existsSync(join(structures, "sites.json")))
+          cpSync(join(structures, "sites.json"), join(to, layer, "sites.json"));
+      }
     }
     if (metadata.detailManifest) {
       if (
