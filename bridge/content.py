@@ -110,11 +110,14 @@ class Catalog:
             self.definitions[d['id']]=d
         if len(json.dumps(self.definitions))>200000: raise ValueError('Platform library exceeds 200 KB transport budget')
         self.terrains={p.name:TerrainPack(p) for p in (root/'terrains').iterdir() if p.is_dir()}
-        self.scenarios={}
-        for path in sorted((root/'scenarios').glob('*.json')):
-            scenario=self.validate_scenario(json.loads(path.read_text()))
-            if scenario['id'] in self.scenarios: raise ValueError('Duplicate scenario ID')
-            self.scenarios[scenario['id']]=scenario
+        self.scenarios={};self.listed=[]
+        # Archived scenarios stay loadable by id (tests, imports) but are not listed.
+        for folder in ['scenarios','scenarios-archive']:
+            for path in sorted((root/folder).glob('*.json')):
+                scenario=self.validate_scenario(json.loads(path.read_text()))
+                if scenario['id'] in self.scenarios: raise ValueError('Duplicate scenario ID')
+                self.scenarios[scenario['id']]=scenario
+                if folder=='scenarios': self.listed.append(scenario['id'])
 
     def validate_asset(self, asset, terrain):
         if not isinstance(asset,dict): raise ValueError('Asset must be an object')
@@ -207,4 +210,4 @@ class Catalog:
 
     def summaries(self):
         return [{'id':s['id'],'name':s['name'],'subtitle':s.get('subtitle',''),
-                 'description':s.get('description',''),'assetCount':len(s['assets'])} for s in self.scenarios.values()]
+                 'description':s.get('description',''),'assetCount':len(s['assets'])} for s in map(self.scenarios.get,self.listed)]
