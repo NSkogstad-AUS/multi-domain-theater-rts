@@ -4,8 +4,10 @@ import { TheaterRenderer } from "./TheaterRenderer";
 import type { GridCell } from "./WeatherGrid";
 import type { ThreatCatalogue } from "./MilSymbol";
 import type { RadarPreview } from "../simulation/RadarVisuals";
+import type { Theme } from "../ui/theme";
 
 type Props = {
+  theme: Theme;
   terrain: TerrainData;
   world: World;
   selected: string | null;
@@ -46,6 +48,7 @@ export function SceneView(props: Props) {
         (status) => callbacks.current.onCloudStatus(status),
       );
       renderer.current = instance;
+      instance.setTheme(callbacks.current.theme);
       instance.setWorld(callbacks.current.world);
       instance.setOptions(callbacks.current.options);
       instance.setSelected(callbacks.current.selected);
@@ -66,6 +69,7 @@ export function SceneView(props: Props) {
     }
   }, [props.terrain]);
   useEffect(() => renderer.current?.setWorld(props.world), [props.world]);
+  useEffect(() => renderer.current?.setTheme(props.theme), [props.theme]);
   useEffect(
     () => renderer.current?.setSelected(props.selected),
     [props.selected],

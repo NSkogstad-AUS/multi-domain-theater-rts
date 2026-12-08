@@ -34,6 +34,8 @@ import {
   Thermometer,
   SquareDashedMousePointer,
   Ruler,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { WEATHER_LAYERS } from "../scene/WeatherLayer";
 import type { WeatherLayerId } from "../simulation/types";
@@ -82,6 +84,7 @@ import { AddAsset } from "./AddAsset";
 import { MapCompass } from "./MapCompass";
 import { MapTools, type MapTool } from "./MapTools";
 import { GroupInspector, TaskGroups } from "./GroupInspector";
+import { useTheme } from "./useTheme";
 import { formationRoutes, groupsOf } from "../simulation/groups";
 import {
   adjacentAsset,
@@ -94,6 +97,7 @@ import {
 } from "./interactions";
 
 export function App() {
+  const { theme, toggleTheme } = useTheme();
   const { world, connected, stale, error, setError, command } = useWorld();
   const { terrain, error: terrainError } = useTerrain(world?.terrain);
   const { places: regionalPlaces, error: placesError } = useRegionalPlaces(
@@ -548,7 +552,12 @@ export function App() {
         command={command}
       />
     ) : cell ? (
-      <CellInspector cell={cell} onFocus={focus} onClose={clearSelection} />
+      <CellInspector
+        cell={cell}
+        terrain={world?.terrain}
+        onFocus={focus}
+        onClose={clearSelection}
+      />
     ) : place && world ? (
       <PlaceInspector
         place={place}
@@ -751,6 +760,14 @@ export function App() {
               ))}
             </div>
           </div>
+          <button
+            className="icon-button theme-trigger"
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
           <button
             className="icon-button help-trigger"
             title="Controls and shortcuts (?)"
@@ -1148,6 +1165,7 @@ export function App() {
             )}
             {terrain && world ? (
               <SceneView
+                theme={theme}
                 terrain={terrain}
                 world={displayWorld!}
                 selected={selected}
@@ -1224,6 +1242,16 @@ export function App() {
               </div>
             ) : null}
             <div className="map-navigation">
+              <button
+                className={options.bathymetry ? "active" : ""}
+                title="Show seabed depth · B"
+                aria-label="Show seabed depth"
+                aria-pressed={options.bathymetry}
+                onClick={() => toggle("bathymetry")}
+              >
+                <Mountain size={15} />
+              </button>
+              <span />
               <button
                 className={tool?.kind === "ruler" ? "active" : ""}
                 title="Measure range and bearing"
@@ -1440,13 +1468,28 @@ export function App() {
                   {name}
                 </span>
               ))}
-              {options.bathymetry && (
+              {options.bathymetry && world?.terrain.zeroIsNoData && (
                 <span title="No seabed coverage. Waterborne routes remain blocked.">
                   <i className="depth-unknown-swatch" />
                   Depth unknown
                 </span>
               )}
             </div>
+            {options.bathymetry && world?.terrain.id === "taiwan-strait" && (
+              <div className="seabed-depth-legend">
+                <strong>Seabed depth</strong>
+                <span>Contour labels in metres below sea level</span>
+                <span>10 · 20 · 30 · 50 · 75 · 100 · 150 · 200 m</span>
+                <a
+                  href="https://www.ncei.noaa.gov/products/etopo-global-relief-model"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  NOAA ETOPO 2022 · 15 arc-second model
+                </a>
+                <span>True 1:1 scale · contours and relief show depth</span>
+              </div>
+            )}
           </div>
           <div className={`event-dock ${eventsOpen ? "expanded" : ""}`}>
             <div className="event-dock-bar">
@@ -1486,6 +1529,19 @@ export function App() {
                       © OpenStreetMap
                     </a>
                     {" · "}
+                    {world.terrain.buildingManifest && (
+                      <>
+                        <a
+                          href="https://docs.overturemaps.org/attribution/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Additional building footprints: Overture Maps · Qian Shi et al. · ODbL / CC BY 4.0"
+                        >
+                          Overture
+                        </a>
+                        {" · "}
+                      </>
+                    )}
                   </>
                 )}
                 {world?.terrain.attributionShort ?? "Terrain data"}
