@@ -1,0 +1,24 @@
+{
+  "id": "prc-j-10c",
+  "name": "J-10C",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 410,
+  "cruiseSpeed": 250,
+  "acceleration": 15,
+  "turnRate": 19,
+  "climbRate": 280,
+  "clearance": 150,
+  "endurance": 10800,
+  "dimensions": [
+    16.9,
+    9.75,
+    5.43
+  ],
+  "sensorRange": 140000,
+  "dynamics": {
+    "airframe": "fixed-wing",
+    "stallSpeed": 70
+  },
+  "description": "PLAAF single-engine multirole fighter with AESA radar and PL-15. Top speed is the low-level dash; the model uses sea-level air."
+}

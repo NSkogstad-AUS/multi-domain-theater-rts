@@ -1,0 +1,23 @@
+{
+  "id": "prc-z-10",
+  "name": "Z-10",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 75,
+  "cruiseSpeed": 67,
+  "acceleration": 5,
+  "turnRate": 32,
+  "climbRate": 10,
+  "clearance": 60,
+  "endurance": 9000,
+  "dimensions": [
+    14.15,
+    13,
+    3.85
+  ],
+  "sensorRange": 8000,
+  "dynamics": {
+    "airframe": "rotary"
+  },
+  "description": "PLA Army attack helicopter; HJ-10 anti-tank missiles."
+}

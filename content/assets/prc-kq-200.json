@@ -1,0 +1,20 @@
+{
+  "id": "prc-kq-200",
+  "name": "KQ-200 (Y-8Q)",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 180,
+  "cruiseSpeed": 150,
+  "acceleration": 5,
+  "turnRate": 8,
+  "climbRate": 10,
+  "clearance": 120,
+  "endurance": 36000,
+  "dimensions": [
+    36,
+    38,
+    11.2
+  ],
+  "sensorRange": 150000,
+  "description": "PLANAF maritime patrol and anti-submarine aircraft; search radar, magnetic anomaly detector, sonobuoys."
+}

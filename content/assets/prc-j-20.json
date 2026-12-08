@@ -1,0 +1,24 @@
+{
+  "id": "prc-j-20",
+  "name": "J-20 Mighty Dragon",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 410,
+  "cruiseSpeed": 280,
+  "acceleration": 15,
+  "turnRate": 18,
+  "climbRate": 300,
+  "clearance": 150,
+  "endurance": 12600,
+  "dimensions": [
+    20.4,
+    13.5,
+    4.45
+  ],
+  "sensorRange": 170000,
+  "dynamics": {
+    "airframe": "fixed-wing",
+    "stallSpeed": 70
+  },
+  "description": "PLAAF fifth-generation stealth fighter. Type 1475 AESA radar; PL-15 and PL-10. Top speed is the low-level dash; the model uses sea-level air."
+}

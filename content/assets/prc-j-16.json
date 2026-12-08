@@ -1,0 +1,24 @@
+{
+  "id": "prc-j-16",
+  "name": "J-16",
+  "operator": "PRC",
+  "domain": "air",
+  "maxSpeed": 410,
+  "cruiseSpeed": 260,
+  "acceleration": 14,
+  "turnRate": 17,
+  "climbRate": 300,
+  "clearance": 150,
+  "endurance": 14400,
+  "dimensions": [
+    21.9,
+    14.7,
+    6.4
+  ],
+  "sensorRange": 150000,
+  "dynamics": {
+    "airframe": "fixed-wing",
+    "stallSpeed": 70
+  },
+  "description": "PLAAF/PLANAF twin-seat strike fighter (Flanker derivative). AESA radar; long-range air-to-air and anti-ship weapons. Top speed is the low-level dash; the model uses sea-level air."
+}
