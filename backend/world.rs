@@ -692,6 +692,8 @@ impl World {
             scenario: &self.scenario,
             harbour: self.harbour.as_ref(),
             assets: &self.entities,
+            missiles: &self.missiles,
+            history: self.recorded(),
             events: &self.events,
             sensor_time: crate::timestamp(),
             definitions: &self.definitions,
@@ -767,6 +769,8 @@ impl World {
             harbour: self.harbour.as_ref(),
             fields: &MOTION_FIELDS,
             assets: self.entities.iter().map(Moving::from).collect(),
+            missiles: &self.missiles,
+            history: self.recorded(),
             events: &self.events,
             sensor_time: crate::timestamp(),
         }
@@ -786,6 +790,8 @@ pub struct Motion<'a> {
     harbour: Option<&'a crate::harbour::HarbourState>,
     fields: &'static [&'static str],
     assets: Vec<Moving<'a>>,
+    missiles: &'a [crate::combat::Missile],
+    history: [f64; 2],
     events: &'a [Value],
     pub sensor_time: f64,
 }
@@ -803,6 +809,8 @@ pub struct Snapshot<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     harbour: Option<&'a crate::harbour::HarbourState>,
     assets: &'a [Entity],
+    missiles: &'a [crate::combat::Missile],
+    history: [f64; 2],
     events: &'a [Value],
     pub sensor_time: f64,
     definitions: &'a Value,
