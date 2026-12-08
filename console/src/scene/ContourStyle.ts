@@ -8,6 +8,14 @@ export const CONTOUR_STYLES = [
   { color: "#707070", opacity: 0.26 }, // major seabed
 ] as const;
 
+export const LIGHT_CONTOUR_STYLES = [
+  { color: "#62625c", opacity: 0.9 }, // coastline separates pale land and sea
+  { color: "#898983", opacity: 0.16 },
+  { color: "#7c7c76", opacity: 0.18 },
+  { color: "#777771", opacity: 0.24 },
+  { color: "#6e6e68", opacity: 0.28 },
+] as const;
+
 export function contourBucket(level: number, minimum: number, maximum: number) {
   if (level === 0) return 0;
   const step = (level < 0 ? Math.abs(minimum) : maximum) >= 1500 ? 1000 : 200;

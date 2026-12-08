@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {
   CONTOUR_STYLES,
+  LIGHT_CONTOUR_STYLES,
   CONTOUR_RENDER_ORDER,
   contourBucket,
 } from "./ContourStyle";
@@ -83,14 +84,16 @@ export class TerrainPyramid {
         vertexColors: true,
         roughness: 0.96,
         metalness: 0,
+        userData: { terrainRelief: true },
       }),
     );
-    this.lineMaterials = CONTOUR_STYLES.map((style) =>
+    this.lineMaterials = CONTOUR_STYLES.map((style, index) =>
       clip(
         new THREE.LineBasicMaterial({
           ...style,
           transparent: true,
           depthWrite: false,
+          userData: { terrainContour: index },
         }),
       ),
     );
@@ -384,6 +387,14 @@ export class TerrainPyramid {
       group.add(line);
     });
     return group;
+  }
+
+  setTheme(light: boolean) {
+    const styles = light ? LIGHT_CONTOUR_STYLES : CONTOUR_STYLES;
+    this.lineMaterials.forEach((material, index) => {
+      material.color.set(styles[index].color);
+      material.opacity = styles[index].opacity;
+    });
   }
 
   setOptions(contours: boolean, _bathymetry: boolean) {

@@ -28,12 +28,122 @@ async function moduleFor(name) {
 }
 const { SeabedContours, depthContourLimit } = await moduleFor("SeabedContours");
 const { drapedBoundary, siteHighlight } = await moduleFor("SiteHighlight");
+const { seaShade, SEA_FLAT_LIGHT, SEA_PALETTE_GLSL } =
+  await moduleFor("SeaStyle");
+const { roadDetailAtScale, destinationArrowPositions } =
+  await moduleFor("RoutePresentation");
 
-test("chart contours remove tiny loops and shallow clutter at regional scale", () => {
+test("road detail enters at street scale and hysteresis keeps the transition stable", () => {
+  assert.equal(roadDetailAtScale(100), false);
+  assert.equal(roadDetailAtScale(12), true);
+  assert.equal(roadDetailAtScale(15, true), true);
+  assert.equal(roadDetailAtScale(15, false), false);
+  assert.equal(roadDetailAtScale(19, true), false);
+});
+
+test("overview arrows reach the destination and retain readable arrowheads at any range", () => {
+  for (const scale of [1, 10, 1000]) {
+    const arrow = destinationArrowPositions([0, 3, 0], [100, 5, -100], scale);
+    assert.equal(arrow.length, 18);
+    assert.deepEqual(arrow.slice(0, 6), [0, 3, 0, 100, 5, -100]);
+    assert.deepEqual(arrow.slice(9, 12), [100, 5, -100]);
+    assert.deepEqual(arrow.slice(15, 18), [100, 5, -100]);
+    assert.ok(arrow[6] < 100 && arrow[8] > -100);
+    assert.ok(arrow[12] < 100 && arrow[14] > -100);
+  }
+  assert.ok(
+    destinationArrowPositions([0, 0, 0], [0, 0, 0], 100).every(Number.isFinite),
+  );
+});
+
+test("the entire sea has one base tone per theme, with only subtle slope lighting", () => {
+  assert.doesNotMatch(
+    SEA_PALETTE_GLSL,
+    /\bdepth\b/,
+    "depth cannot affect the shared water/seabed color formula",
+  );
+  for (const light of [false, true]) {
+    assert.equal(seaShade(light), light ? 0.71 : 0.195);
+    assert.equal(
+      seaShade(light),
+      seaShade(light, SEA_FLAT_LIGHT),
+      "surface and flat seabed have identical brightness",
+    );
+    for (const hillshade of [0, 1]) {
+      assert.ok(
+        Math.abs(seaShade(light, hillshade) - seaShade(light)) < 0.04,
+        "slope lighting stays subordinate to the common base tone",
+      );
+    }
+  }
+});
+
+test("chart contours show the Strait's long shallow banks while removing tiny loops", () => {
   assert.ok(depthContourLimit(-1000, 1000) < 100);
   assert.ok(depthContourLimit(-1000, 100000) > 1000);
-  assert.ok(depthContourLimit(-50, 100000) <= 100);
-  assert.ok(depthContourLimit(-200, 100000) <= 400);
+  assert.ok(depthContourLimit(-50, 100000) >= 1000);
+  assert.ok(depthContourLimit(-100, 100000) >= 1400);
+  assert.ok(depthContourLimit(-20, 1000) < 100);
+  assert.ok(depthContourLimit(-200, 100000) <= 1000);
+});
+
+test("metre labels follow real contour points and disappear with the contour layer", async () => {
+  const previousDocument = globalThis.document;
+  const previousFetch = globalThis.fetch;
+  const element = () => ({
+    style: {},
+    children: [],
+    hidden: false,
+    setAttribute() {},
+    appendChild(child) {
+      this.children.push(child);
+    },
+    remove() {
+      this.removed = true;
+    },
+  });
+  globalThis.document = { createElement: element };
+  globalThis.fetch = async () => new Response(null, { status: 404 });
+  const overlay = element();
+  const layer = new SeabedContours(
+    { id: "test" },
+    () => {},
+    (m) => m,
+    overlay,
+  );
+  try {
+    layer.build([
+      {
+        level: -50,
+        span: 100000,
+        points: [
+          [-50000, 10000],
+          [0, 10000],
+          [50000, 10000],
+        ],
+      },
+    ]);
+    const camera = new THREE.PerspectiveCamera(45, 1, 1, 500000);
+    camera.position.set(0, 100000, 0);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    layer.setOptions(true, true);
+    layer.update(camera, new THREE.Vector3(), 800);
+    const label = overlay.children[0].children[0];
+    assert.equal(label.textContent, "50 m");
+    assert.equal(label.hidden, false);
+    assert.match(label.style.transform, /translate\(400px,/);
+    const geometry = layer.group.children[0].geometry.attributes.position;
+    assert.equal(geometry.getY(0), -50, "labels do not change contour depth");
+    layer.setOptions(false, true);
+    assert.equal(overlay.children[0].hidden, true);
+    layer.dispose();
+    assert.equal(overlay.children[0].removed, true);
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.fetch = previousFetch;
+  }
 });
 
 test("continuous paths switch between surface charts and true depth without changing source geometry", async () => {
