@@ -15,5 +15,23 @@
     30
   ],
   "sensorRange": 200000,
+  "weapons": [
+    {
+      "name": "SM-2 Block IIIA",
+      "kind": "sam",
+      "range": 120000,
+      "speed": 1000,
+      "pk": 0.6,
+      "rounds": 32
+    },
+    {
+      "name": "Harpoon",
+      "kind": "anti-ship",
+      "range": 124000,
+      "speed": 240,
+      "pk": 0.5,
+      "rounds": 8
+    }
+  ],
   "description": "Ex-USN Kidd-class guided-missile destroyer, 9,800 t. SPS-48E air search; SM-2 and Harpoon. Draft about 10 m."
 }
