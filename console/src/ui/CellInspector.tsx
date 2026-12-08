@@ -1,14 +1,17 @@
 import { Crosshair, Grid3x3, X } from "lucide-react";
 import { Section } from "./Section";
 import type { GridCell } from "../scene/WeatherGrid";
+import type { TerrainMetadata } from "../simulation/types";
 
 /** Inspector for a selected 25 km map-grid square and its weather. */
 export function CellInspector({
   cell,
+  terrain,
   onFocus,
   onClose,
 }: {
   cell: GridCell;
+  terrain?: TerrainMetadata;
   onFocus: () => void;
   onClose: () => void;
 }) {
@@ -54,6 +57,34 @@ export function CellInspector({
           Focus square <kbd>F</kbd>
         </button>
       </div>
+      {sea && (
+        <Section title="Seabed depth">
+          <dl className="data-list">
+            {row(
+              "At square center",
+              `${Math.round(-cell.elevation)} m below sea level`,
+            )}
+            {row(
+              "Native grid",
+              terrain?.bathymetryResolutionMeters
+                ? `${terrain.bathymetryResolutionMeters.toFixed(0)} m`
+                : null,
+            )}
+          </dl>
+          {terrain?.id === "taiwan-strait" && (
+            <p>
+              <a
+                href="https://www.ncei.noaa.gov/products/etopo-global-relief-model"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                NOAA ETOPO 2022
+              </a>
+              {" · "}Regional bathymetric model; EGM2008 height reference.
+            </p>
+          )}
+        </Section>
+      )}
       <Section title="Weather">
         <dl className="data-list">
           {row(
