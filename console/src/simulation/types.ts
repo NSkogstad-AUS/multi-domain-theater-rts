@@ -295,6 +295,9 @@ export type World = {
   sent_at: number;
   replay: boolean;
   events: { time: number; text: string }[];
+  missiles?: Missile[];
+  /** Sim-time span a seek can return to: [oldest saved state, now]. */
+  history?: [number, number];
 };
 export type ViewOptions = {
   labels: boolean;
@@ -343,6 +346,8 @@ export type WorldMotion = Pick<
   | "rate"
   | "harbour"
   | "events"
+  | "missiles"
+  | "history"
   | "sensor_time"
   | "sent_at"
   | "replay"
