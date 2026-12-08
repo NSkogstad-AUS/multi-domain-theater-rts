@@ -216,4 +216,31 @@ mod tests {
         // Ship sonar reaches 10 km: only N finds S. S hears both ships.
         assert_eq!(detected(&mut w), [BLUE, RED, RED]);
     }
+
+    #[test]
+    fn rough_seas_hide_ships_from_radar() {
+        // A jet with 150 km radar, 100 km from a ship: clutter at sea state 5 leaves 90 km.
+        let assets = json!([
+            {"id":"J","name":"J","type":"jet","team":"blue","position":[0,0,6000]},
+            {"id":"R","name":"R","type":"ship","team":"red","position":[100000,0,0]}
+        ]);
+        let mut w = world(assets.clone());
+        assert_eq!(detected(&mut w)[1], BLUE);
+        let mut w = world(assets);
+        w.environment.sea_state = 5.;
+        assert_eq!(detected(&mut w)[1], 0);
+    }
+
+    #[test]
+    fn fixed_radar_sites_see_for_their_side() {
+        let mut w = world(json!([
+            {"id":"R","name":"R","type":"ship","team":"red","position":[30000,0,0]},
+            {"id":"S","name":"S","type":"sub","team":"red","position":[2000,0,-100]}
+        ]));
+        w.sites.push(crate::combat::Site {
+            id: "x".into(), name: "Radar".into(), team: "blue".into(),
+            position: [0., 0., 100.], radar: 300000., weapon: None,
+        });
+        assert_eq!(detected(&mut w), [BLUE, 0]);
+    }
 }
