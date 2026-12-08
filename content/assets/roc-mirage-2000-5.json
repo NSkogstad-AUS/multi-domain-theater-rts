@@ -16,6 +16,16 @@
     5.2
   ],
   "sensorRange": 100000,
+  "weapons": [
+    {
+      "name": "MICA",
+      "kind": "aam",
+      "range": 60000,
+      "speed": 1100,
+      "pk": 0.6,
+      "rounds": 4
+    }
+  ],
   "dynamics": {
     "airframe": "fixed-wing",
     "stallSpeed": 70
