@@ -818,6 +818,7 @@ export class TheaterRenderer {
     }
     if (world.seq === this.lastSequence) return;
     this.lastSequence = world.seq;
+    this.drawMissiles(world.missiles ?? []);
     const ids = new Set(world.assets.map((a) => a.id));
     for (const [id, v] of this.visuals)
       if (!ids.has(id)) {
