@@ -1,0 +1,19 @@
+{
+  "id": "roc-patriot-pac3",
+  "name": "Patriot PAC-3 battery",
+  "operator": "ROC",
+  "domain": "ground",
+  "maxSpeed": 16.7,
+  "cruiseSpeed": 11.1,
+  "acceleration": 1,
+  "turnRate": 25,
+  "clearance": 1,
+  "endurance": 86400,
+  "dimensions": [
+    12,
+    3,
+    3.5
+  ],
+  "sensorRange": 170000,
+  "description": "Long-range air-defence battery. AN/MPQ-65 radar; PAC-3 MSE interceptors. Moves by road between sites."
+}

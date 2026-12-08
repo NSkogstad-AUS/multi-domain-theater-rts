@@ -1,0 +1,19 @@
+{
+  "id": "roc-hf-coastal",
+  "name": "Hsiung Feng II coastal launcher",
+  "operator": "ROC",
+  "domain": "ground",
+  "maxSpeed": 19.4,
+  "cruiseSpeed": 11.1,
+  "acceleration": 1.2,
+  "turnRate": 30,
+  "clearance": 1,
+  "endurance": 43200,
+  "dimensions": [
+    11,
+    2.5,
+    3.5
+  ],
+  "sensorRange": 2000,
+  "description": "Truck-mounted mobile anti-ship missile launcher, Hsiung Feng II/III (published range about 160 km). Targeting comes from offboard radar."
+}
