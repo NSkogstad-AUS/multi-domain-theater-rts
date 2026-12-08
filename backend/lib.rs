@@ -1,6 +1,9 @@
 pub mod content;
 pub mod dynamics;
 pub mod harbour;
+pub mod weather;
+pub mod logistics;
+pub mod sensing;
 pub mod world;
 
 pub fn timestamp() -> f64 {
