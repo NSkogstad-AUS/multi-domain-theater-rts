@@ -104,6 +104,17 @@ pub struct Entity {
     pub holding: bool,
     pub route: Vec<Position>,
     pub waypoint: usize,
+    #[serde(
+        skip_serializing_if = "empty_road_path",
+        serialize_with = "road_positions"
+    )]
+    pub road_path: Arc<Vec<Position>>,
+    /// Index of the next `road_path` point; the client hides the driven part.
+    pub road_cursor: usize,
+    #[serde(skip)]
+    pub road_stops: Arc<Vec<usize>>,
+    #[serde(skip)]
+    pub road_loop_start: usize,
     pub r#loop: bool,
     /// Ground-relative velocity [east, north, up], m/s.
     #[serde(serialize_with = "millimetres")]
@@ -156,11 +167,25 @@ fn thousandths<S: serde::Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
 fn hundredths<S: serde::Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_f64(round(*v, 100.))
 }
+fn empty_road_path(path: &Arc<Vec<Position>>) -> bool {
+    path.is_empty()
+}
+fn road_positions<S: serde::Serializer>(
+    path: &Arc<Vec<Position>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeSeq;
+    let mut sequence = serializer.serialize_seq(Some(path.len()))?;
+    for point in path.iter() {
+        sequence.serialize_element(&point.map(|v| round(v, 1000.)))?;
+    }
+    sequence.end()
+}
 
 /// Names of the per-tick entity fields, in the order of a motion row.
-pub const MOTION_FIELDS: [&str; 12] = [
+pub const MOTION_FIELDS: [&str; 13] = [
     "position", "velocity", "heading", "speed", "pitch", "roll", "throttle", "fuel", "status",
-    "holding", "waypoint", "detected",
+    "holding", "waypoint", "detected", "roadCursor",
 ];
 /// One entity's per-tick state as a positional row (see `MOTION_FIELDS`).
 /// Rounding matches `Entity`, so a merged motion frame equals a full frame.
@@ -178,12 +203,13 @@ pub struct Moving<'a>(
     bool,
     usize,
     u8,
+    usize,
 );
 impl<'a> From<&'a Entity> for Moving<'a> {
     fn from(e: &'a Entity) -> Self {
         Self(
             e.position, e.velocity, e.heading, e.speed, e.pitch, e.roll, e.throttle, e.fuel,
-            e.status, e.holding, e.waypoint, e.detected,
+            e.status, e.holding, e.waypoint, e.detected, e.road_cursor,
         )
     }
 }
@@ -279,6 +305,7 @@ pub struct World {
     pub entities: Vec<Entity>,
     initial: Vec<Entity>,
     pub terrain: Option<Arc<Terrain>>,
+    pub roads: Option<Arc<crate::roads::RoadNetwork>>,
     pub definitions: Value,
     typed_definitions: BTreeMap<String, Definition>,
     pub scenario: Value,
@@ -428,6 +455,10 @@ impl World {
             status: if holding { "holding" } else { "patrolling" },
             holding,
             route: spec.route,
+            road_path: Arc::new(Vec::new()),
+            road_cursor: 0,
+            road_stops: Arc::new(Vec::new()),
+            road_loop_start: 0,
             waypoint: 0,
             r#loop: spec.r#loop,
         })
@@ -449,13 +480,49 @@ impl World {
                 && specs.iter().map(|s| s.route.len()).sum::<usize>() <= MAX_WAYPOINTS,
             "Waypoint budget exceeded"
         );
-        let entities = specs
+        let mut entities = specs
             .into_iter()
             .map(|s| Self::make_entity(s, &defs, &terrain))
             .collect::<Result<Vec<_>>>()?;
+        let roads = if self
+            .terrain
+            .as_ref()
+            .is_some_and(|old| Arc::ptr_eq(old, &terrain))
+            && self.roads.is_some()
+        {
+            self.roads.clone()
+        } else if entities
+            .iter()
+            .any(|e| e.domain == Domain::Ground && !e.route.is_empty())
+        {
+            crate::roads::RoadNetwork::load_optional(&terrain.folder)?
+        } else {
+            None
+        };
+        let mut blocked_roads = Vec::new();
+        for entity in &mut entities {
+            if let Err(error) = Self::plan_ground(entity, roads.as_deref(), &terrain) {
+                // Older scenarios can contain authored off-road patrols. Keep
+                // their editable orders, but never silently drive across fields
+                // or fail the entire scenario because no road connects them.
+                entity.road_path = Arc::new(vec![entity.position]);
+                entity.status = "route blocked";
+                blocked_roads.push(format!("Road route blocked: {}: {error}", entity.name));
+            }
+        }
+        ensure!(
+            entities.iter().map(|e| e.road_path.len()).sum::<usize>()
+                <= crate::roads::MAX_ROAD_POINTS,
+            "Road path budget exceeded"
+        );
         let environment = Environment::read(config["scenario"].get("environment"))?;
         let weather = Self::weather(&config["scenario"], &terrain)?;
-        if self.terrain.as_ref().map(|t| t.folder != terrain.folder).unwrap_or(true) {
+        if self
+            .terrain
+            .as_ref()
+            .map(|t| t.folder != terrain.folder)
+            .unwrap_or(true)
+        {
             self.facilities = Arc::new(crate::logistics::load(&terrain)?);
             self.site_pack = crate::combat::load(&terrain)?;
         }
@@ -465,12 +532,16 @@ impl World {
         self.environment = environment;
         self.weather = weather;
         self.entities = entities;
+        self.roads = roads;
         self.initial = self.entities.clone();
         self.terrain = Some(terrain);
         self.typed_definitions = defs;
         self.definitions = config["definitions"].clone();
         self.scenario = config["scenario"].clone();
         self.restart();
+        for message in blocked_roads {
+            self.event(message);
+        }
         Ok(())
     }
     fn restart(&mut self) {
@@ -491,6 +562,28 @@ impl World {
             "Scenario loaded: {}",
             self.scenario["name"].as_str().unwrap_or("")
         ));
+    }
+    fn plan_ground(
+        entity: &mut Entity,
+        roads: Option<&crate::roads::RoadNetwork>,
+        terrain: &Terrain,
+    ) -> Result<()> {
+        entity.road_path = Arc::new(Vec::new());
+        entity.road_stops = Arc::new(Vec::new());
+        entity.road_cursor = 0;
+        entity.road_loop_start = 0;
+        if entity.domain != Domain::Ground || entity.route.is_empty() {
+            return Ok(());
+        }
+        if let Some(roads) = roads {
+            let plan = roads.plan(entity.position, &entity.route, entity.r#loop, terrain)?;
+            entity.road_path = Arc::new(plan.points);
+            entity.road_stops = Arc::new(plan.stops);
+            entity.road_loop_start = plan.loop_start;
+            // The first path point is the current position, never a teleport.
+            entity.road_cursor = usize::from(entity.road_path.len() > 1);
+        }
+        Ok(())
     }
     pub fn command(&mut self, c: &Value) -> Result<()> {
         let action = c["action"].as_str().context("Command requires an action")?;
@@ -575,11 +668,34 @@ impl World {
                             <= MAX_WAYPOINTS,
                     "Waypoint budget exceeded"
                 );
-                let entity = Self::make_entity(
+                let mut entity = Self::make_entity(
                     spec,
                     &self.typed_definitions,
                     self.terrain.as_ref().unwrap(),
                 )?;
+                if self.roads.is_none()
+                    && entity.domain == Domain::Ground
+                    && !entity.route.is_empty()
+                {
+                    self.roads = crate::roads::RoadNetwork::load_optional(
+                        &self.terrain.as_ref().unwrap().folder,
+                    )?;
+                }
+                Self::plan_ground(
+                    &mut entity,
+                    self.roads.as_deref(),
+                    self.terrain.as_ref().unwrap(),
+                )?;
+                ensure!(
+                    entity.road_path.len()
+                        + self
+                            .entities
+                            .iter()
+                            .map(|e| e.road_path.len())
+                            .sum::<usize>()
+                        <= crate::roads::MAX_ROAD_POINTS,
+                    "Road path budget exceeded"
+                );
                 self.event(format!("Asset added: {}", entity.name));
                 self.entities.push(entity);
             }
@@ -628,11 +744,38 @@ impl World {
                                     <= MAX_WAYPOINTS,
                             "Waypoint budget exceeded"
                         );
-                        let e = &mut self.entities[index];
-                        e.route = route;
-                        if let Some(v) = c["loop"].as_bool() {
-                            e.r#loop = v;
+                        let mut planned = self.entities[index].clone();
+                        if self.roads.is_none()
+                            && planned.domain == Domain::Ground
+                            && !route.is_empty()
+                        {
+                            self.roads = crate::roads::RoadNetwork::load_optional(
+                                &self.terrain.as_ref().unwrap().folder,
+                            )?;
                         }
+                        planned.route = route;
+                        if let Some(v) = c["loop"].as_bool() {
+                            planned.r#loop = v;
+                        }
+                        Self::plan_ground(
+                            &mut planned,
+                            self.roads.as_deref(),
+                            self.terrain.as_ref().unwrap(),
+                        )?;
+                        ensure!(
+                            planned.road_path.len()
+                                + self
+                                    .entities
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(i, _)| *i != index)
+                                    .map(|(_, e)| e.road_path.len())
+                                    .sum::<usize>()
+                                <= crate::roads::MAX_ROAD_POINTS,
+                            "Road path budget exceeded"
+                        );
+                        self.entities[index] = planned;
+                        let e = &mut self.entities[index];
                         e.base = None;
                         e.waypoint = 0;
                         e.anchor = None;
@@ -750,7 +893,10 @@ fn history_system(world: &mut World, _dt: f64) {
 impl World {
     /// Sim-time span a seek can reach: the oldest saved state to now.
     fn recorded(&self) -> [f64; 2] {
-        let start = self.history.first().map_or(self.time(), |f| f.tick as f64 * DT);
+        let start = self
+            .history
+            .first()
+            .map_or(self.time(), |f| f.tick as f64 * DT);
         [start, self.time()]
     }
     /// Per-tick state only: no scenario, definitions, terrain or routes.

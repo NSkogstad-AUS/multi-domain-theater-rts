@@ -196,6 +196,10 @@ fn stop(e: &mut Entity, status: &'static str) {
     e.yaw_rate = 0.;
     e.control = 0.;
     e.route.clear();
+    e.road_path = std::sync::Arc::new(Vec::new());
+    e.road_stops = std::sync::Arc::new(Vec::new());
+    e.road_cursor = 0;
+    e.road_loop_start = 0;
     e.waypoint = 0;
     e.holding = true;
     e.anchor = Some(e.position);
