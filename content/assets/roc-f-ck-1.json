@@ -1,0 +1,24 @@
+{
+  "id": "roc-f-ck-1",
+  "name": "F-CK-1 Ching-kuo",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 380,
+  "cruiseSpeed": 230,
+  "acceleration": 13,
+  "turnRate": 17,
+  "climbRate": 250,
+  "clearance": 150,
+  "endurance": 9000,
+  "dimensions": [
+    14.21,
+    9.46,
+    4.42
+  ],
+  "sensorRange": 80000,
+  "dynamics": {
+    "airframe": "fixed-wing",
+    "stallSpeed": 70
+  },
+  "description": "Indigenous Defence Fighter, upgraded F-CK-1C/D. GD-53 radar. Top speed is the low-level dash; the model uses sea-level air."
+}

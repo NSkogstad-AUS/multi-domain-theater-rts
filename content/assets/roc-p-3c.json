@@ -1,0 +1,20 @@
+{
+  "id": "roc-p-3c",
+  "name": "P-3C Orion",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 210,
+  "cruiseSpeed": 167,
+  "acceleration": 6,
+  "turnRate": 8,
+  "climbRate": 10,
+  "clearance": 120,
+  "endurance": 43200,
+  "dimensions": [
+    35.6,
+    30.4,
+    10.3
+  ],
+  "sensorRange": 150000,
+  "description": "ROC Navy maritime patrol and anti-submarine aircraft. APS-115 search radar, sonobuoys, Harpoon and torpedoes."
+}

@@ -1,0 +1,24 @@
+{
+  "id": "roc-f-16v",
+  "name": "F-16V Block 70 Viper",
+  "operator": "ROC",
+  "domain": "air",
+  "maxSpeed": 410,
+  "cruiseSpeed": 250,
+  "acceleration": 15,
+  "turnRate": 18,
+  "climbRate": 250,
+  "clearance": 150,
+  "endurance": 12600,
+  "dimensions": [
+    15.1,
+    9.96,
+    4.9
+  ],
+  "sensorRange": 120000,
+  "dynamics": {
+    "airframe": "fixed-wing",
+    "stallSpeed": 70
+  },
+  "description": "ROCAF multirole fighter (upgraded F-16A/B and new-build Block 70). APG-83 AESA radar. Top speed is the low-level dash; the model uses sea-level air."
+}
