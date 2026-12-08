@@ -17,6 +17,23 @@ export type AssetDefinition = {
   /** "ROC" (Taiwan) or "PRC" (China); absent for generic platforms. */
   operator?: string;
   dynamics?: { airframe?: "fixed-wing" | "rotary" };
+  weapons?: Weapon[];
+};
+/** A launcher: planning range (m), mean speed (m/s), kill chance, rounds left. */
+export type Weapon = {
+  name: string;
+  kind: "sam" | "aam" | "anti-ship";
+  range: number;
+  speed: number;
+  pk: number;
+  rounds: number;
+};
+export type Missile = {
+  id: number;
+  team: Team;
+  kind: Weapon["kind"];
+  position: Position;
+  target: string;
 };
 /** An airfield, heliport or harbour (the place's id), sized by rule. */
 export type Facility = {
@@ -43,6 +60,7 @@ export type AssetSpec = {
   group?: string | null;
 };
 export type Asset = AssetSpec & {
+  weapons?: Weapon[];
   domain: Domain;
   speed: number;
   heading: number;
