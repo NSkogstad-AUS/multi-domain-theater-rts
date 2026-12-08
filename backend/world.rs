@@ -49,6 +49,8 @@ pub struct Definition {
     /// Detection range, metres.
     #[serde(default)]
     pub sensor_range: f64,
+    #[serde(default)]
+    pub weapons: Vec<crate::combat::Weapon>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -136,6 +138,8 @@ pub struct Entity {
     pub detected: u8,
     #[serde(skip)]
     pub sensor_range: f64,
+    /// Launchers and the rounds left in each.
+    pub weapons: Vec<crate::combat::Weapon>,
 }
 
 // Frames carry rounded state: shorter JSON, identical across runs. The
@@ -408,6 +412,7 @@ impl World {
             group: spec.group,
             detected: 0,
             sensor_range: d.sensor_range,
+            weapons: d.weapons.clone(),
             fuel: 100.,
             status: if holding { "holding" } else { "patrolling" },
             holding,
