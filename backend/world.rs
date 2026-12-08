@@ -3,7 +3,11 @@ use crate::dynamics::{self, Environment, Kind, Model};
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 pub const DT: f64 = 0.02;
 /// Engine budgets: one tick costs ~0.2 µs per asset; frames stay under the transport limit.
@@ -36,6 +40,15 @@ pub struct Definition {
     pub dimensions: Position,
     #[serde(default)]
     pub dynamics: crate::dynamics::Overrides,
+    /// Vehicle slots for transports.
+    #[serde(default)]
+    pub cargo: usize,
+    /// Can land vehicles on a beach, not only at a harbour.
+    #[serde(default)]
+    pub amphibious: bool,
+    /// Detection range, metres.
+    #[serde(default)]
+    pub sensor_range: f64,
 }
 
 #[derive(Clone, Deserialize)]
@@ -55,6 +68,9 @@ pub struct AssetSpec {
     pub route: Vec<Position>,
     #[serde(default = "yes")]
     pub r#loop: bool,
+    /// Task group this unit belongs to; groups move and take orders together.
+    #[serde(default)]
+    pub group: Option<String>,
 }
 fn blue() -> String {
     "blue".into()
@@ -111,6 +127,15 @@ pub struct Entity {
     /// Hold, orbit or station-keeping point.
     #[serde(skip)]
     pub anchor: Option<Position>,
+    /// Facility id the asset is parked at, alongside, or heading for.
+    pub base: Option<String>,
+    /// Transport a ground unit is aboard.
+    pub carrier: Option<String>,
+    pub group: Option<String>,
+    /// Sides holding a contact on this unit: bit 1 blue, bit 2 red.
+    pub detected: u8,
+    #[serde(skip)]
+    pub sensor_range: f64,
 }
 
 // Frames carry rounded state: shorter JSON, identical across runs. The
@@ -129,9 +154,9 @@ fn hundredths<S: serde::Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
 }
 
 /// Names of the per-tick entity fields, in the order of a motion row.
-pub const MOTION_FIELDS: [&str; 11] = [
+pub const MOTION_FIELDS: [&str; 12] = [
     "position", "velocity", "heading", "speed", "pitch", "roll", "throttle", "fuel", "status",
-    "holding", "waypoint",
+    "holding", "waypoint", "detected",
 ];
 /// One entity's per-tick state as a positional row (see `MOTION_FIELDS`).
 /// Rounding matches `Entity`, so a merged motion frame equals a full frame.
@@ -148,12 +173,13 @@ pub struct Moving<'a>(
     &'a str,
     bool,
     usize,
+    u8,
 );
 impl<'a> From<&'a Entity> for Moving<'a> {
     fn from(e: &'a Entity) -> Self {
         Self(
             e.position, e.velocity, e.heading, e.speed, e.pitch, e.roll, e.throttle, e.fuel,
-            e.status, e.holding, e.waypoint,
+            e.status, e.holding, e.waypoint, e.detected,
         )
     }
 }
@@ -166,6 +192,8 @@ pub struct Terrain {
     pub height_meters: f64,
     pub zero_is_no_data: bool,
     elevations: Vec<f32>,
+    /// The pack's folder, for files that sit beside the heightfield.
+    pub folder: PathBuf,
 }
 impl Terrain {
     pub fn load(metadata: Value, path: &Path) -> Result<Self> {
@@ -211,6 +239,7 @@ impl Terrain {
             height_meters,
             zero_is_no_data,
             elevations,
+            folder: path.parent().map(Path::to_path_buf).unwrap_or_default(),
         })
     }
     #[inline]
@@ -251,6 +280,10 @@ pub struct World {
     pub scenario: Value,
     pub harbour: Option<crate::harbour::HarbourState>,
     pub environment: Environment,
+    /// Hourly gridded weather over `environment`, when the scenario names one.
+    pub weather: Option<Arc<crate::weather::Weather>>,
+    /// Airfields and harbours from the terrain pack.
+    pub facilities: Arc<Vec<crate::logistics::Facility>>,
     pub events: Vec<Value>,
     /// Changes when the simulation itself rewrites routes (harbour transits),
     /// so the server knows static frame content is stale without an edit.
@@ -265,11 +298,41 @@ impl World {
     pub fn new() -> Self {
         Self {
             rate: 1,
-            systems: vec![("navigation", navigation_system)],
+            systems: vec![
+                ("navigation", navigation_system),
+                ("logistics", crate::logistics::system),
+                ("sensing", crate::sensing::system),
+            ],
             definitions: json!({}),
             scenario: json!({}),
             ..Self::default()
         }
+    }
+    /// `environment.source.grid`: a weather file in the scenario's own terrain pack.
+    fn weather(
+        scenario: &Value,
+        terrain: &Terrain,
+    ) -> Result<Option<Arc<crate::weather::Weather>>> {
+        let Some(url) = scenario["environment"]["source"]["grid"].as_str() else {
+            return Ok(None);
+        };
+        let id = terrain.metadata["id"].as_str().unwrap_or("");
+        let name = url
+            .strip_prefix(&format!("/terrains/{id}/"))
+            .filter(|n| {
+                n.starts_with("weather-")
+                    && n.ends_with(".json")
+                    && !n.contains(['/', '\\'])
+                    && !n.contains("..")
+            })
+            .context("Weather grid must be a weather-*.json file in the scenario's terrain pack")?;
+        let start = scenario["startTimeUTC"]
+            .as_str()
+            .context("Weather grid needs startTimeUTC")?;
+        Ok(Some(Arc::new(crate::weather::Weather::load(
+            &terrain.folder.join(name),
+            start,
+        )?)))
     }
     pub fn time(&self) -> f64 {
         self.tick as f64 * DT
@@ -282,7 +345,7 @@ impl World {
             self.systems.push((name, system));
         }
     }
-    fn event(&mut self, text: String) {
+    pub(crate) fn event(&mut self, text: String) {
         if self.events.len() == 40 {
             self.events.remove(0);
         }
@@ -340,6 +403,11 @@ impl World {
             yaw_rate: 0.,
             control: 0.,
             anchor: None,
+            base: None,
+            carrier: None,
+            group: spec.group,
+            detected: 0,
+            sensor_range: d.sensor_range,
             fuel: 100.,
             status: if holding { "holding" } else { "patrolling" },
             holding,
@@ -370,10 +438,15 @@ impl World {
             .map(|s| Self::make_entity(s, &defs, &terrain))
             .collect::<Result<Vec<_>>>()?;
         let environment = Environment::read(config["scenario"].get("environment"))?;
+        let weather = Self::weather(&config["scenario"], &terrain)?;
+        if self.terrain.as_ref().map(|t| t.folder != terrain.folder).unwrap_or(true) {
+            self.facilities = Arc::new(crate::logistics::load(&terrain)?);
+        }
         let harbour = crate::harbour::HarbourSpec::read(&config["scenario"], &defs, &terrain)?
             .map(crate::harbour::HarbourState::new);
         self.harbour = harbour;
         self.environment = environment;
+        self.weather = weather;
         self.entities = entities;
         self.initial = self.entities.clone();
         self.terrain = Some(terrain);
@@ -411,6 +484,11 @@ impl World {
                 .find(|e| e.id == harbour.vessel_id)
                 .context("Harbour vessel is missing")?;
             let text = harbour.command(action, vessel)?;
+            self.event(text);
+            return Ok(());
+        }
+        if ["land", "takeoff", "dock", "undock", "embark", "disembark"].contains(&action) {
+            let text = crate::logistics::command(self, action, c)?;
             self.event(text);
             return Ok(());
         }
@@ -474,6 +552,7 @@ impl World {
                     .iter()
                     .position(|e| e.id == id)
                     .context("Unknown asset")?;
+                crate::logistics::guard(&self.entities[index], action)?;
                 if let Some(harbour) = &self.harbour {
                     ensure!(action!="remove"||harbour.vessel_id!=id,"This harbour exercise requires its launch; load another scenario to remove it");
                     if harbour.controls(id) {
@@ -513,6 +592,10 @@ impl World {
                         );
                         let e = &mut self.entities[index];
                         e.route = route;
+                        if let Some(v) = c["loop"].as_bool() {
+                            e.r#loop = v;
+                        }
+                        e.base = None;
                         e.waypoint = 0;
                         e.anchor = None;
                         e.holding = e.route.is_empty();
@@ -527,6 +610,9 @@ impl World {
                     _ => {
                         let e = &mut self.entities[index];
                         e.holding = action == "hold";
+                        if e.holding {
+                            e.base = None;
+                        }
                         e.anchor = e.holding.then_some(e.position);
                         e.status = if e.holding { "holding" } else { "patrolling" };
                         let text = format!(
@@ -571,6 +657,7 @@ impl World {
             events: &self.events,
             sensor_time: crate::timestamp(),
             definitions: &self.definitions,
+            facilities: &self.facilities,
             terrain: self.terrain.as_ref().map(|t| &t.metadata),
         }
     }
@@ -632,6 +719,7 @@ pub struct Snapshot<'a> {
     events: &'a [Value],
     pub sensor_time: f64,
     definitions: &'a Value,
+    facilities: &'a [crate::logistics::Facility],
     terrain: Option<&'a Value>,
 }
 
@@ -660,7 +748,8 @@ fn navigation_system(world: &mut World, dt: f64) {
     let Some(terrain) = world.terrain.clone() else {
         return;
     };
-    let (env, harbour) = (world.environment, world.harbour.as_ref());
+    let (base, harbour, time) = (world.environment, world.harbour.as_ref(), world.time());
+    let weather = world.weather.clone();
     let mut reports = Vec::new();
     for entity in &mut world.entities {
         if harbour.is_some_and(|h| {
@@ -669,6 +758,10 @@ fn navigation_system(world: &mut World, dt: f64) {
         }) {
             continue;
         }
+        let env = match &weather {
+            Some(w) => w.at(&base, entity.position, time),
+            None => base,
+        };
         if let Some(text) = dynamics::step(entity, &terrain, &env, dt) {
             reports.push(format!("{}: {text}", entity.name));
         }
