@@ -315,6 +315,8 @@ impl World {
                 ("navigation", navigation_system),
                 ("logistics", crate::logistics::system),
                 ("sensing", crate::sensing::system),
+                ("combat", crate::combat::system),
+                ("history", history_system),
             ],
             definitions: json!({}),
             scenario: json!({}),
@@ -683,7 +685,56 @@ impl World {
     }
 }
 
+/// Simulated seconds between saved states, and the most kept; past that,
+/// every other one is dropped so the whole run stays reachable, more coarsely.
+const RECORD_EVERY: f64 = 10.;
+const RECORDS: usize = 720;
+
+#[derive(Clone)]
+struct Frame {
+    tick: u64,
+    entities: Vec<Entity>,
+    sites: Vec<crate::combat::Site>,
+    missiles: Vec<crate::combat::Missile>,
+    missile_seq: u64,
+    rng: u64,
+    events: Vec<Value>,
+    harbour: Option<crate::harbour::HarbourState>,
+}
+
+/// Runs last, so a frame holds the state after a whole tick.
+fn history_system(world: &mut World, _dt: f64) {
+    // Saved at tick 0 too: the state a seek to the start restores.
+    if world.tick % (RECORD_EVERY / DT).round() as u64 != 0
+        || world.history.last().is_some_and(|f| f.tick == world.tick)
+    {
+        return;
+    }
+    if world.history.len() >= RECORDS {
+        let mut keep = false;
+        world.history.retain(|_| {
+            keep = !keep;
+            keep
+        });
+    }
+    world.history.push(Frame {
+        tick: world.tick,
+        entities: world.entities.clone(),
+        sites: world.sites.clone(),
+        missiles: world.missiles.clone(),
+        missile_seq: world.missile_seq,
+        rng: world.rng,
+        events: world.events.clone(),
+        harbour: world.harbour.clone(),
+    });
+}
+
 impl World {
+    /// Sim-time span a seek can reach: the oldest saved state to now.
+    fn recorded(&self) -> [f64; 2] {
+        let start = self.history.first().map_or(self.time(), |f| f.tick as f64 * DT);
+        [start, self.time()]
+    }
     /// Per-tick state only: no scenario, definitions, terrain or routes.
     /// Valid only against a full snapshot with the same assets and routes.
     pub fn motion(&mut self) -> Motion<'_> {
