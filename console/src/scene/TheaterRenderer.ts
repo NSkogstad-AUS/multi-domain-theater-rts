@@ -46,6 +46,7 @@ import { RenderLoop } from "./RenderLoop";
 import { sampleTerrain, TEAM_COLORS, visibleTo } from "../simulation/types";
 import type {
   Asset,
+  Missile,
   Domain,
   Position,
   ReferencePlace,
@@ -144,6 +145,17 @@ export class TheaterRenderer {
   private routes = new THREE.Group();
   /** Ruler and route drafts drawn over everything else. */
   private sketch = new THREE.Group();
+  /** Missiles in flight, one dot each in the shooter's colour. */
+  private missiles = new THREE.Points(
+    new THREE.BufferGeometry(),
+    new THREE.PointsMaterial({
+      size: 6,
+      sizeAttenuation: false,
+      vertexColors: true,
+      depthTest: false,
+      transparent: true,
+    }),
+  );
   private annotations = new THREE.Group();
   private visuals = new Map<string, Visual>();
   private overlay: HTMLDivElement;
@@ -352,6 +364,8 @@ export class TheaterRenderer {
     this.threats.visible = false;
     this.scene.add(this.threats);
     this.scene.add(this.friendlyRadarRings);
+    this.missiles.renderOrder = 21;
+    this.scene.add(this.missiles);
     this.camera.position.set(19000, 23000, 28000);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
@@ -1922,6 +1936,20 @@ export class TheaterRenderer {
    * A polyline draped just above the terrain or sea, with dots at the given
    * points; drawn over everything. Null clears it.
    */
+  private drawMissiles(missiles: Missile[]) {
+    const color = new THREE.Color();
+    const positions: number[] = [],
+      colors: number[] = [];
+    for (const m of missiles) {
+      positions.push(...this.toScene(m.position).toArray());
+      color.set(TEAM_COLORS[m.team] ?? "#ffffff");
+      colors.push(color.r, color.g, color.b);
+    }
+    const g = this.missiles.geometry;
+    g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    g.computeBoundingSphere();
+  }
   setSketch(
     points: [number, number][] | null,
     color = "#ffffff",
