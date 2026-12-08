@@ -110,17 +110,30 @@ pub fn system(world: &mut World, _dt: f64) {
         return;
     };
     let active = |e: &Entity| e.status != "embarked";
+    let mut sensors: Vec<(u8, Sensor)> = world
+        .entities
+        .iter()
+        .filter(|e| active(e) && side(&e.team) != 0)
+        .map(|e| (side(&e.team), Sensor::from(e)))
+        .collect();
+    sensors.extend(world.sites.iter().filter(|s| s.radar > 0.).map(|s| {
+        (side(&s.team), Sensor { position: s.position, domain: Domain::Ground, range: s.radar, site: true })
+    }));
+    let (base, time) = (world.environment, world.time());
     let mut seen = vec![0u8; world.entities.len()];
     for (j, t) in world.entities.iter().enumerate() {
         if !active(t) {
             continue;
         }
-        for s in &world.entities {
-            let bit = side(&s.team);
-            if bit == 0 || bit == side(&t.team) || seen[j] & bit != 0 || !active(s) {
+        let sea = match &world.weather {
+            Some(w) => w.at(&base, t.position, time).sea_state,
+            None => base.sea_state,
+        };
+        for (bit, s) in &sensors {
+            if *bit == side(&t.team) || seen[j] & bit != 0 {
                 continue;
             }
-            if detects(s, t, &terrain) {
+            if detects(s, t, &terrain, sea) {
                 seen[j] |= bit;
             }
         }
