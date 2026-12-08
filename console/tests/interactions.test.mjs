@@ -47,6 +47,89 @@ const { outputFiles } = await build({
 const { TheaterRenderer } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
+
+test("light relief reaches existing and newly compiled terrain while dark mode restores the map palette", () => {
+  const instance = Object.create(TheaterRenderer.prototype);
+  instance.terrain = { metadata: { widthMeters: 1000, heightMeters: 1000 } };
+  instance.themeUniform = { value: 0 };
+  instance.depthUniform = { value: 0 };
+  instance.harbourUniforms = {
+    enabled: { value: 0 },
+    texture: { value: null },
+    bounds: { value: new THREE.Vector4() },
+  };
+  const clearColors = [];
+  instance.renderer = { setClearColor: (color) => clearColors.push(color) };
+  instance.water = { material: { uniforms: { uLightMode: { value: 0 } } } };
+  instance.selectionRing = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial(),
+  );
+  instance.grid = new THREE.Group();
+  for (const [color, opacity] of [
+    ["#747474", 0.16],
+    ["#b5b5b5", 0.28],
+  ])
+    instance.grid.add(
+      new THREE.LineSegments(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color, opacity }),
+      ),
+    );
+  instance.contours = new THREE.Group();
+  const coast = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: "#f2f2f2" }),
+  );
+  coast.userData.contour = 0;
+  instance.contours.add(coast);
+  instance.boundaryRings = [];
+  instance.invalidate = () => {};
+  const compileRelief = () => {
+    const material = instance.clipToBoundary(
+      new THREE.MeshStandardMaterial({ userData: { terrainRelief: true } }),
+    );
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    material.onBeforeCompile(shader, {});
+    material.dispose();
+    return shader;
+  };
+  const existing = compileRelief();
+  assert.ok(existing.fragmentShader.includes("vec3 seaPalette("));
+  assert.ok(
+    existing.fragmentShader.indexOf("vec3 seaColor = seaPalette") >
+      existing.fragmentShader.indexOf("#include <colorspace_fragment>"),
+    "seabed colors finish in the same display space as the water shader",
+  );
+  assert.equal(existing.uniforms.uReliefLightMode.value, 0);
+  instance.setTheme("light");
+  assert.equal(
+    existing.uniforms.uReliefLightMode.value,
+    1,
+    "live tiles use the shared appearance uniform",
+  );
+  assert.equal(
+    compileRelief().uniforms.uReliefLightMode.value,
+    1,
+    "tiles arriving later inherit light mode",
+  );
+  assert.equal(instance.water.material.uniforms.uLightMode.value, 1);
+  assert.equal(coast.material.color.getHexString(), "62625c");
+  assert.equal(instance.grid.children[0].material.opacity, 0.035);
+  instance.setTheme("dark");
+  assert.equal(existing.uniforms.uReliefLightMode.value, 0);
+  assert.equal(instance.water.material.uniforms.uLightMode.value, 0);
+  assert.equal(coast.material.color.getHexString(), "f2f2f2");
+  assert.equal(instance.grid.children[0].material.opacity, 0.16);
+  assert.deepEqual(clearColors, ["#e8e8e5", "#000000"]);
+  instance.selectionRing.geometry.dispose();
+  instance.selectionRing.material.dispose();
+  for (const object of [...instance.grid.children, coast]) {
+    object.geometry.dispose();
+    object.material.dispose();
+  }
+});
+
 test("radar station selection switches and clears previews while retaining hostile context for friendly radars", () => {
   const instance = Object.create(TheaterRenderer.prototype);
   instance.scene = new THREE.Scene();
@@ -231,6 +314,22 @@ test("the continuous ocean uses live harbour mask uniforms across scenario chang
   };
   instance.buildWater();
   try {
+    const material = instance.water.material;
+    assert.ok(material.fragmentShader.includes("vec3 seaPalette("));
+    assert.ok(
+      !material.fragmentShader.includes("exp(-max(depth"),
+      "water cannot retain a second independent shallow-water palette",
+    );
+    for (const chunk of ["logdepthbuf_pars_vertex", "logdepthbuf_vertex"])
+      assert.ok(
+        material.vertexShader.includes(`#include <${chunk}>`),
+        "ocean vertices use the same logarithmic depth convention as terrain",
+      );
+    for (const chunk of ["logdepthbuf_pars_fragment", "logdepthbuf_fragment"])
+      assert.ok(
+        material.fragmentShader.includes(`#include <${chunk}>`),
+        "ocean fragments can cover the seabed in surface view",
+      );
     const uniforms = instance.water.material.uniforms;
     for (const [name, field] of [
       ["uHarbourEnabled", "enabled"],
@@ -663,7 +762,18 @@ test("paused asset and place markers match the rendered camera during repeated o
     instance.world.assets.map((a) => {
       const root = new THREE.Group();
       root.position.set(a.position[0], a.position[2], -a.position[1]);
-      return [a.id, { root, label: element(), stem: {}, trail: {}, goal: {}, goalMarker: element(), goalPoint: null }];
+      return [
+        a.id,
+        {
+          root,
+          label: element(),
+          stem: {},
+          trail: {},
+          goal: {},
+          goalMarker: element(),
+          goalPoint: null,
+        },
+      ];
     }),
   );
   instance.placeLabels = [element()];
@@ -683,6 +793,7 @@ test("paused asset and place markers match the rendered camera during repeated o
       return false;
     },
   };
+  instance.routes = new THREE.Group();
   instance.navigation = { update: () => false };
   instance.navigationDelta = new THREE.Vector3();
   instance.zoomMotion = { translateAnchor() {}, update: () => false };
@@ -862,4 +973,113 @@ test("Center theater returns local harbour exercises to their harbour camera tar
   assert.deepEqual(instance.tween.targetTo.toArray(), [8000, 0, -133000]);
   assert.deepEqual(instance.tween.to.toArray(), [10000, 4000, -130000]);
   assert.equal(instance.isFollowing(), false);
+});
+
+test("road orders draw the planned bends close up and only an arrow at overview scale", () => {
+  const { instance } = rendererState();
+  const asset = {
+    id: "CAR",
+    team: "blue",
+    domain: "ground",
+    status: "patrolling",
+    position: [0, 0, 11.5],
+    route: [[1000, 1000, 0]],
+    loop: false,
+    roadPath: [
+      [0, 0, 11.5],
+      [1000, 0, 11.5],
+      [1000, 1000, 11.5],
+    ],
+  };
+  instance.world = { assets: [asset], scenario: {} };
+  const original = structuredClone(instance.world);
+  instance.options = { ...DEFAULT_VIEW, routes: true };
+  instance.selected = asset.id;
+  instance.terrain = {
+    metadata: { width: 2, height: 2, widthMeters: 10000, heightMeters: 10000 },
+    elevations: new Float32Array([10, 10, 10, 10]),
+  };
+  instance.routes = new THREE.Group();
+  instance.roadDetail = false;
+  instance.host = { clientWidth: 1000, clientHeight: 800 };
+  instance.visuals = new Map();
+  TheaterRenderer.prototype.rebuildRoutes.call(instance);
+  assert.equal(
+    instance.routes.children.length,
+    3,
+    "one cased road line and one ordered destination, not a marker at every road vertex",
+  );
+  const road = instance.routes.children[1];
+  const positions = road.geometry.attributes.instanceStart;
+  assert.equal(positions.count, 2, "two road segments");
+  assert.deepEqual(
+    [positions.getX(1), positions.getZ(1) + 0], // -north: avoid -0
+    [1000, 0],
+    "route includes the road elbow",
+  );
+  assert.equal(road.visible, false);
+  const element = () => ({ style: {}, classList: { toggle() {} } });
+  const visual = {
+    root: new THREE.Group(),
+    label: element(),
+    goalMarker: element(),
+    stem: {},
+    trail: {},
+    goalPoint: new THREE.Vector3(1000, 15, -1000),
+    goal: new THREE.LineSegments(
+      new THREE.BufferGeometry().setAttribute(
+        "position",
+        new THREE.BufferAttribute(new Float32Array(18), 3),
+      ),
+    ),
+  };
+  visual.root.position.set(0, 11.5, 0);
+  instance.visuals = new Map([[asset.id, visual]]);
+  // Halfway up the second road leg: the first leg is driven and hidden.
+  asset.roadCursor = 2;
+  visual.root.position.set(1000, 11.5, -500);
+  TheaterRenderer.prototype.trimRoadRoutes.call(instance);
+  assert.equal(road.geometry.instanceCount, 1, "driven road leg is hidden");
+  const end = road.geometry.attributes.instanceEnd;
+  assert.deepEqual(
+    [end.getX(0), end.getZ(0)],
+    [1000, -500],
+    "remaining route starts at the unit",
+  );
+  delete asset.roadCursor;
+  visual.root.position.set(0, 11.5, 0);
+  instance.placeLabels = [];
+  instance.host = { clientWidth: 1000, clientHeight: 800 };
+  instance.camera = new THREE.PerspectiveCamera(43, 1.25, 1, 6000000);
+  instance.controls = {
+    target: new THREE.Vector3(),
+    update() {
+      instance.camera.lookAt(this.target);
+      return false;
+    },
+  };
+  instance.navigation = { update: () => false };
+  instance.navigationDelta = new THREE.Vector3();
+  instance.zoomMotion = { translateAnchor() {}, update: () => false };
+  instance.frames = instance.statsAt = instance.lastFrame = 0;
+  instance.renderer = { render() {} };
+  instance.onStats = () => {};
+  for (const [range, detailed] of [
+    [100000, false],
+    [5000, true],
+    [15000, true],
+    [100000, false],
+  ]) {
+    instance.camera.position.set(0, range, 1);
+    instance.renderFrame(instance.lastFrame + 17);
+    assert.equal(road.visible, detailed);
+    assert.equal(instance.routes.children[0].visible, detailed);
+    assert.equal(instance.routes.children[2].visible, detailed);
+    assert.equal(visual.goal.visible, !detailed);
+  }
+  assert.deepEqual(
+    instance.world,
+    original,
+    "zoom never rewrites the simulation route",
+  );
 });

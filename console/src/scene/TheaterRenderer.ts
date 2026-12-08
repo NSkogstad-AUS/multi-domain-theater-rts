@@ -1,12 +1,17 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import {
   isoline,
   CONTOUR_STYLES,
+  LIGHT_CONTOUR_STYLES,
   CONTOUR_RENDER_ORDER,
   contourBucket,
 } from "./ContourStyle";
 import { TerrainPyramid } from "./TerrainPyramid";
+import { SEA_FLAT_LIGHT, SEA_PALETTE_GLSL } from "./SeaStyle";
 import { HarbourLayer } from "./HarbourLayer";
 import { SeabedContours } from "./SeabedContours";
 import { siteHighlight } from "./SiteHighlight";
@@ -43,6 +48,10 @@ import { CloudLayer } from "./CloudLayer";
 import { CameraNavigation, configureMapMouse } from "./CameraNavigation";
 import { CameraZoom } from "./CameraZoom";
 import { RenderLoop } from "./RenderLoop";
+import {
+  roadDetailAtScale,
+  destinationArrowPositions,
+} from "./RoutePresentation";
 import { sampleTerrain, TEAM_COLORS, visibleTo } from "../simulation/types";
 import type {
   Asset,
@@ -69,11 +78,10 @@ type Visual = {
   trailCount: number;
   lastTime: number;
   /** Grey line to the ordered destination, and its marker. */
-  goal: THREE.Line;
+  goal: THREE.LineSegments;
   goalMarker: HTMLElement;
   goalPoint: THREE.Vector3 | null;
 };
-const GOAL_COLOR = "#9aa4ae";
 const markerIcons: Record<Domain, string> = {
   air: '<path d="M2 13 12 3l10 10M5 13v7h14v-7"/>',
   surface: '<path d="M2 11h20l-4 9H6Z M8 11V5h8v6"/>',
@@ -99,6 +107,29 @@ function line(points: THREE.Vector3[], color: string, opacity = 1) {
   return new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(points),
     new THREE.LineBasicMaterial({ color, transparent: true, opacity }),
+  );
+}
+
+/** Screen-space wide line; WebGL ignores linewidth on plain lines. */
+function wideLine(
+  points: THREE.Vector3[],
+  color: string,
+  width: number,
+  opacity: number,
+  resolution: THREE.Vector2,
+) {
+  const material = new LineMaterial({
+    color,
+    linewidth: width,
+    transparent: true,
+    opacity,
+    depthTest: false,
+    depthWrite: false,
+  });
+  material.resolution.copy(resolution);
+  return new Line2(
+    new LineGeometry().setPositions(points.flatMap((p) => p.toArray())),
+    material,
   );
 }
 
@@ -137,12 +168,17 @@ export class TheaterRenderer {
   };
   private water!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private grid = new THREE.Group();
+  private boundaryRings: THREE.Mesh[] = [];
+  private lightMode = false;
+  private themeUniform = { value: 0 };
+  private depthUniform = { value: 0 };
   private weatherGrid?: WeatherGrid;
   private weatherLayer?: WeatherLayer;
   private clouds?: CloudLayer;
   private raycaster = new THREE.Raycaster();
   private contours = new THREE.Group();
   private routes = new THREE.Group();
+  private roadDetail = false;
   /** Ruler and route drafts drawn over everything else. */
   private sketch = new THREE.Group();
   /** Missiles in flight, one dot each in the shooter's colour. */
@@ -229,8 +265,64 @@ export class TheaterRenderer {
           "#include <clipping_planes_fragment>",
           "#include <clipping_planes_fragment>\nif (dot(vTheaterPosition, vTheaterPosition) > uTheaterRadius * uTheaterRadius) discard;\nif (uHarbourEnabled > 0.5 && vTheaterHeight > 0.0) { vec2 uv = (vTheaterPosition - uHarbourBounds.xy) / uHarbourBounds.zw; if (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) && texture2D(uHarbourWater, uv).r > 0.5) discard; }",
         );
+      if (material.userData.terrainRelief) {
+        shader.uniforms.uReliefLightMode = this.themeUniform;
+        shader.uniforms.uReliefDepthMode = this.depthUniform;
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            `#include <common>\nuniform float uReliefLightMode;\nuniform float uReliefDepthMode;\n${SEA_PALETTE_GLSL}`,
+          )
+          .replace(
+            "#include <tonemapping_fragment>",
+            `// Shade from surface orientation rather than lifting the lit
+             // material toward white, which loses relief after tone mapping.
+             // A low northwest light reveals slopes at true vertical scale.
+             vec3 reliefNormal = inverseTransformDirection(normal, viewMatrix);
+             float hillshade = max(0., dot(reliefNormal, normalize(vec3(-.8, .45, .4))));
+             float elevationTint = smoothstep(0., 3000., max(0., vTheaterHeight));
+             float landShade = .24 + .52 * hillshade - .04 * elevationTint;
+             gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(landShade), uReliefLightMode);
+             #include <tonemapping_fragment>`,
+          )
+          .replace(
+            "#include <colorspace_fragment>",
+            `#include <colorspace_fragment>
+             // Finish the seabed with the same display palette as the sea
+             // surface; tone mapping must not brighten only one of them.
+             float seaLight = mix(${SEA_FLAT_LIGHT.toFixed(8)}, hillshade, uReliefDepthMode);
+             vec3 seaColor = seaPalette(seaLight, uReliefLightMode);
+             gl_FragColor.rgb = mix(seaColor, gl_FragColor.rgb, step(0., vTheaterHeight));`,
+          );
+      }
+      const contour = material.userData.terrainContour;
+      if (contour !== undefined) {
+        shader.uniforms.uContourLightMode = this.themeUniform;
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            "#include <common>\nuniform float uContourLightMode;",
+          )
+          .replace(
+            "#include <logdepthbuf_fragment>",
+            `#include <logdepthbuf_fragment>
+             #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+             gl_FragDepth -= .000002 * uContourLightMode;
+             #endif`,
+          );
+        if (contour === 1 || contour === 3) {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <tonemapping_fragment>",
+            `float contourPixel = max(length(dFdx(vTheaterPosition)), length(dFdy(vTheaterPosition)));
+             float contourFade = 1. - smoothstep(${contour === 1 ? "180., 650." : "900., 2400."}, contourPixel);
+             gl_FragColor.a *= mix(1., contourFade, uContourLightMode);
+             #include <tonemapping_fragment>`,
+          );
+        }
+      }
     };
-    material.customProgramCacheKey = () => "theater-circular-harbour-clip-v2";
+    material.customProgramCacheKey = () =>
+      `theater-circular-harbour-clip-v8-${!!material.userData.terrainRelief}-${material.userData.terrainContour ?? "none"}`;
     return material;
   }
   private options: ViewOptions = DEFAULT_VIEW;
@@ -316,6 +408,7 @@ export class TheaterRenderer {
           this.setOptions(this.options);
         },
         (material) => this.clipToBoundary(material),
+        this.overlay,
       );
       this.scene.add(this.seabedContours.group);
     }
@@ -489,6 +582,7 @@ export class TheaterRenderer {
             vertexColors: true,
             roughness: 0.93,
             metalness: 0.04,
+            userData: { terrainRelief: true },
           }),
         ),
       );
@@ -523,12 +617,24 @@ export class TheaterRenderer {
               ],
               transparent: true,
               depthWrite: false,
+              userData: {
+                terrainContour: contourBucket(
+                  level,
+                  m.minElevation,
+                  m.maxElevation,
+                ),
+              },
             }),
           ),
         );
         contour.renderOrder = CONTOUR_RENDER_ORDER;
         contour.userData.underwater = level < 0;
         contour.userData.coast = level === 0;
+        contour.userData.contour = contourBucket(
+          level,
+          m.minElevation,
+          m.maxElevation,
+        );
         this.contours.add(contour);
       }
     }
@@ -624,6 +730,7 @@ export class TheaterRenderer {
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = y;
+      this.boundaryRings.push(ring);
       this.scene.add(ring);
     }
   }
@@ -645,6 +752,7 @@ export class TheaterRenderer {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 0.96 },
+        uLightMode: { value: 0 },
         uHasNoData: { value: m.zeroIsNoData ? 1 : 0 },
         uHeight: { value: texture },
         uSize: { value: new THREE.Vector2(m.widthMeters, m.heightMeters) },
@@ -652,10 +760,22 @@ export class TheaterRenderer {
         uHarbourWater: this.harbourUniforms.texture,
         uHarbourBounds: this.harbourUniforms.bounds,
       },
-      vertexShader:
-        "varying vec3 vWorld; void main(){ vec4 world=modelMatrix*vec4(position,1.0); vWorld=world.xyz; gl_Position=projectionMatrix*viewMatrix*world; }",
+      vertexShader: `
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        varying vec3 vWorld;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vWorld = world.xyz;
+          gl_Position = projectionMatrix * viewMatrix * world;
+          #include <logdepthbuf_vertex>
+        }`,
       fragmentShader: `
+        #include <common>
+        #include <logdepthbuf_pars_fragment>
+        ${SEA_PALETTE_GLSL}
         uniform float uOpacity;
+        uniform float uLightMode;
         uniform float uHasNoData;
         uniform sampler2D uHeight;
         uniform vec2 uSize;
@@ -664,6 +784,7 @@ export class TheaterRenderer {
         uniform vec4 uHarbourBounds;
         varying vec3 vWorld;
         void main() {
+          #include <logdepthbuf_fragment>
           vec2 uv=vec2(vWorld.x/uSize.x+.5,vWorld.z/uSize.y+.5);
           float inside=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
           float elevation=texture2D(uHeight,uv).r;
@@ -677,18 +798,19 @@ export class TheaterRenderer {
           // Mapped water corrects the coarse shoreline, but supplies no depth.
           // One continuous ocean surface avoids a differently shaded crop patch.
           missing=max(missing,harbour);
-          float depth=mix(400.,-elevation,inside);
-          float shade=.12+exp(-max(depth,0.)/40.)*.014;
+          vec3 shade=seaPalette(${SEA_FLAT_LIGHT.toFixed(8)},uLightMode);
           // Unknown depth gets an opaque cartographic water surface. It is not
           // a flat seabed: the heightfield and movement constraints stay empty.
           float cutaway=1.-step(.5,uOpacity);
           float band=(vWorld.x+vWorld.z)/180.;
           float edge=max(fwidth(band),.002);
           float hatch=1.-smoothstep(edge,edge*2.,abs(fract(band)-.5));
-          shade=mix(shade,.18+hatch*.025,missing*cutaway);
+          vec3 unknown=seaPalette(${SEA_FLAT_LIGHT.toFixed(8)},uLightMode);
+          unknown+=vec3(mix(.025,-.045,uLightMode)*hatch);
+          shade=mix(shade,unknown,missing*cutaway);
           float opacity=mix(uOpacity,1.,harbour);
           opacity=mix(opacity,.98,missing*cutaway);
-          gl_FragColor=vec4(vec3(shade),opacity);
+          gl_FragColor=vec4(shade,opacity);
         }`,
     });
     this.water = new THREE.Mesh(
@@ -707,7 +829,10 @@ export class TheaterRenderer {
     this.scene.add(root);
     const label = document.createElement("button");
     label.className = `asset-marker team-${a.team}`;
-    label.style.setProperty("--team", TEAM_COLORS[a.team]);
+    label.style.setProperty(
+      "--team",
+      `var(--team-${a.team}, ${TEAM_COLORS[a.team]})`,
+    );
     label.innerHTML = `<span class="marker-symbol">${unitSymbol(a.type, a.domain, a.team, markerIcons[a.domain])}</span><span class="marker-copy"><span class="marker-name"></span><span class="marker-detail"></span></span>`;
     const text = label.querySelector(".marker-name") as HTMLElement,
       detail = label.querySelector(".marker-detail") as HTMLElement;
@@ -749,19 +874,32 @@ export class TheaterRenderer {
     trail.geometry.setDrawRange(0, 0);
     trail.frustumCulled = false;
     this.scene.add(trail);
-    const goal = line(
-      [new THREE.Vector3(), new THREE.Vector3()],
-      GOAL_COLOR,
-      0.75,
+    const goal = new THREE.LineSegments(
+      new THREE.BufferGeometry().setAttribute(
+        "position",
+        new THREE.BufferAttribute(new Float32Array(18), 3),
+      ),
+      new THREE.LineBasicMaterial({
+        color: TEAM_COLORS[a.team],
+        transparent: true,
+        opacity: 0.9,
+        depthTest: false,
+        depthWrite: false,
+      }),
     );
+    goal.renderOrder = 6;
     goal.frustumCulled = false;
     goal.visible = false;
     this.scene.add(goal);
     const goalMarker = document.createElement("div");
     goalMarker.className = "goal-marker";
+    goalMarker.style.setProperty(
+      "--team",
+      `var(--team-${a.team}, ${TEAM_COLORS[a.team]})`,
+    );
     goalMarker.style.display = "none";
     goalMarker.innerHTML =
-      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/></svg>';
     this.overlay.appendChild(goalMarker);
     return {
       root,
@@ -847,10 +985,10 @@ export class TheaterRenderer {
       stem.setXYZ(0, base.x, base.y, base.z);
       stem.setXYZ(1, v.root.position.x, v.root.position.y, v.root.position.z);
       stem.needsUpdate = true;
-      // Ordered destination: a non-looping route still under way.
+      // Overview arrows point to the destination, or the next patrol stop.
       const end =
-        !a.holding && !a.loop && a.route.length
-          ? a.route[a.route.length - 1]
+        !a.holding && a.route.length && (!a.loop || a.roadPath?.length)
+          ? a.route[a.loop ? a.waypoint : a.route.length - 1]
           : null;
       v.goalPoint = end
         ? this.toScene([
@@ -899,6 +1037,7 @@ export class TheaterRenderer {
       this.routesHidden = hidden;
       this.rebuildRoutes();
     }
+    this.trimRoadRoutes();
     this.updateSelection();
     this.water.material.uniforms.uTime.value = world.time;
     this.invalidate();
@@ -908,37 +1047,108 @@ export class TheaterRenderer {
     while (this.routes.children.length) disposeObject(this.routes.children[0]);
     if (!this.world) return;
     for (const a of this.world.assets) {
+      const road = a.domain === "ground" && !!a.roadPath?.length;
+      const path = road ? a.roadPath! : a.route;
       if (
-        a.route.length < 2 ||
+        path.length < 2 ||
         (!this.options.routes && a.id !== this.selected) ||
         !this.shows(a)
       )
         continue;
-      const p = a.route.map((p) =>
+      const p = path.map((p) =>
         this.toScene([
           p[0],
           p[1],
-          a.domain === "ground"
-            ? sampleTerrain(this.terrain, p[0], p[1]) + 5
-            : p[2] + 3,
+          road
+            ? p[2] + 3
+            : a.domain === "ground"
+              ? sampleTerrain(this.terrain, p[0], p[1]) + 5
+              : p[2] + 3,
         ]),
       );
-      if (a.loop) p.push(p[0]);
-      const route = line(
-        p,
-        TEAM_COLORS[a.team],
-        a.id === this.selected ? 0.72 : 0.15,
+      if (a.loop && !road) p.push(p[0]);
+      // Road lines run destination → unit so trimRoadRoutes can drop the
+      // driven part by shortening the draw count.
+      const drawn = road ? [...p].reverse() : p;
+      // A contrasting casing under the team colour keeps the route readable
+      // over grey streets and building roofs.
+      const selected = a.id === this.selected;
+      const resolution = new THREE.Vector2(
+        this.host.clientWidth,
+        this.host.clientHeight,
       );
-      this.routes.add(route);
+      const casing = wideLine(
+        drawn,
+        this.lightMode ? "#ffffff" : "#000000",
+        selected ? 7 : 5,
+        selected ? 0.85 : road ? 0.6 : 0.35,
+        resolution,
+      );
+      const route = wideLine(
+        drawn,
+        TEAM_COLORS[a.team],
+        selected ? 3.5 : 2,
+        selected ? 1 : road ? 0.85 : 0.45,
+        resolution,
+      );
+      casing.renderOrder = 7;
+      route.renderOrder = 8;
+      for (const part of [casing, route]) {
+        part.userData.road = road;
+        part.userData.assetId = a.id;
+        part.visible = !road || this.roadDetail;
+        this.routes.add(part);
+      }
       if (a.id === this.selected)
-        for (const point of p.slice(0, -1)) {
+        for (const point of road
+          ? a.route.map((p) =>
+              this.toScene([
+                p[0],
+                p[1],
+                Math.max(0, sampleTerrain(this.terrain, p[0], p[1])) + 8,
+              ]),
+            )
+          : p.slice(0, -1)) {
           const marker = new THREE.Mesh(
             new THREE.OctahedronGeometry(35),
-            new THREE.MeshBasicMaterial({ color: TEAM_COLORS[a.team] }),
+            new THREE.MeshBasicMaterial({
+              color: TEAM_COLORS[a.team],
+              depthTest: !road,
+            }),
           );
+          marker.renderOrder = 9;
           marker.position.copy(point);
+          marker.userData.road = road;
+          marker.visible = !road || this.roadDetail;
           this.routes.add(marker);
         }
+    }
+    this.trimRoadRoutes();
+  }
+  /** Hide the already-driven part of each road route. */
+  private trimRoadRoutes() {
+    const assets = new Map(this.world?.assets.map((a) => [a.id, a]));
+    for (const line of this.routes.children) {
+      if (!(line instanceof Line2) || !line.userData.road) continue;
+      const a = assets.get(line.userData.assetId);
+      const unit = this.visuals.get(line.userData.assetId)?.root.position;
+      if (!a?.roadPath || !unit) continue;
+      const n = a.roadPath.length;
+      const cursor = Math.min(Math.max(a.roadCursor ?? 1, 1), n - 1);
+      const end = line.geometry.attributes
+        .instanceEnd as THREE.InterleavedBufferAttribute;
+      // Restore moved endpoints when the cursor advances or a patrol wraps.
+      line.userData.original ??= end.data.array.slice();
+      if (line.userData.cursor !== cursor) {
+        end.data.array.set(line.userData.original);
+        line.userData.cursor = cursor;
+      }
+      // Reversed segment k joins roadPath[cursor] to roadPath[cursor - 1];
+      // end it at the unit instead and draw nothing beyond it.
+      const k = n - 1 - cursor;
+      end.setXYZ(k, unit.x, unit.y + 3, unit.z);
+      end.data.needsUpdate = true;
+      line.geometry.instanceCount = k + 1;
     }
   }
   private makeAnnotations() {
@@ -1381,8 +1591,48 @@ export class TheaterRenderer {
     const redrawn = [layer.update(time), clouds.update(time)].some(Boolean);
     if (redrawn || changed) this.invalidate();
   }
+  setTheme(theme: "light" | "dark") {
+    const light = theme === "light";
+    this.lightMode = light;
+    this.themeUniform.value = light ? 1 : 0;
+    this.renderer.setClearColor(light ? "#e8e8e5" : "#000000");
+    this.water.material.uniforms.uLightMode.value = light ? 1 : 0;
+    (this.selectionRing.material as THREE.MeshBasicMaterial).color.set(
+      light ? "#262626" : "#d8eae2",
+    );
+    this.detailedTerrain?.setTheme(light);
+    this.mapStructures?.setTheme(light);
+    this.seabedContours?.setTheme(light);
+    const styles = light ? LIGHT_CONTOUR_STYLES : CONTOUR_STYLES;
+    for (const child of this.contours.children) {
+      const material = (child as THREE.LineSegments)
+        .material as THREE.LineBasicMaterial;
+      const style = styles[child.userData.contour];
+      material.color.set(style.color);
+      material.opacity = style.opacity;
+    }
+    this.boundaryRings.forEach((ring, index) => {
+      const material = ring.material as THREE.MeshBasicMaterial;
+      ring.visible = !light || index === 0;
+      material.color.set(light ? "#92928c" : index ? "#74c9a0" : "#dedede");
+      material.opacity = light ? 0.55 : 1;
+      material.transparent = light;
+      material.needsUpdate = true;
+    });
+    // Only the two base graticule materials change; weather cells keep their scale.
+    for (const [index, child] of this.grid.children.slice(0, 2).entries()) {
+      const material = (child as THREE.LineSegments)
+        .material as THREE.LineBasicMaterial;
+      material.color.set(light ? "#444444" : index ? "#b5b5b5" : "#747474");
+      material.opacity = light ? (index ? 0.1 : 0.035) : index ? 0.28 : 0.16;
+    }
+    if (this.world) this.rebuildRoutes(); // route casing follows the theme
+    this.invalidate();
+  }
+
   setOptions(options: ViewOptions) {
     this.options = options;
+    if (this.depthUniform) this.depthUniform.value = options.bathymetry ? 1 : 0;
     this.refreshHover();
     this.drawWeather();
     this.threats.visible = options.threats;
@@ -1393,7 +1643,7 @@ export class TheaterRenderer {
     this.seabedContours?.setOptions(options.contours, options.bathymetry);
     this.grid.visible = options.grid;
     this.water.material.uniforms.uOpacity.value = options.bathymetry
-      ? 0.12
+      ? 0.06
       : 0.96;
     for (const c of this.contours.children)
       c.visible =
@@ -1631,14 +1881,22 @@ export class TheaterRenderer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.routes.traverse((o) => {
+      if (o instanceof Line2) o.material.resolution.set(w, h);
+    });
     this.cameraWasMoving = true;
     this.invalidate();
   }
   private project(p: THREE.Vector3) {
     const v = p.clone().project(this.camera);
+    // DOM symbols stay on physical pixels in day mode, avoiding a second
+    // interpolation of thin SVG strokes at fractional CSS translations.
+    const ratio = globalThis.devicePixelRatio || 1;
+    const pixel = (value: number) =>
+      this.lightMode ? Math.round(value * ratio) / ratio : value;
     return {
-      x: (v.x * 0.5 + 0.5) * this.host.clientWidth,
-      y: (-0.5 * v.y + 0.5) * this.host.clientHeight,
+      x: pixel((v.x * 0.5 + 0.5) * this.host.clientWidth),
+      y: pixel((-0.5 * v.y + 0.5) * this.host.clientHeight),
       visible:
         v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.25 && Math.abs(v.y) < 1.25,
     };
@@ -1691,13 +1949,34 @@ export class TheaterRenderer {
     // WebGLRenderer refreshes these matrices later, after marker projection;
     // waiting for it leaves labels using an earlier orbit/pan/anchor position.
     this.camera.updateMatrixWorld();
+    const metresPerPixel =
+      (2 *
+        this.camera.position.distanceTo(this.controls.target) *
+        Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) /
+      Math.max(1, this.host.clientHeight);
+    this.roadDetail = roadDetailAtScale(metresPerPixel, this.roadDetail);
+    for (const route of this.routes.children)
+      if (route.userData.road) route.visible = this.roadDetail;
     for (const a of this.world?.assets ?? []) {
       const v = this.visuals.get(a.id);
       if (!v) continue;
       // Vehicles aboard a transport are drawn by the transport.
       const visible = this.shows(a) && a.status !== "embarked";
       v.root.visible = visible;
-      v.goal.visible = visible && !!v.goalPoint;
+      const road = a.domain === "ground" && !!a.roadPath?.length;
+      v.goal.visible = visible && !!v.goalPoint && !(road && this.roadDetail);
+      if (v.goalPoint) {
+        const positions = v.goal.geometry.attributes
+          .position as THREE.BufferAttribute;
+        positions.array.set(
+          destinationArrowPositions(
+            v.root.position.toArray(),
+            v.goalPoint.toArray(),
+            metresPerPixel,
+          ),
+        );
+        positions.needsUpdate = true;
+      }
       const goal = v.goalPoint && visible ? this.project(v.goalPoint) : null;
       v.goalMarker.style.display = goal?.visible ? "" : "none";
       if (goal?.visible)

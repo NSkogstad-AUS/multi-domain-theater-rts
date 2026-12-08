@@ -472,6 +472,13 @@ export function AssetInspector({
           </div>
         ) : a.route.length ? (
           <>
+            {!!a.roadPath?.length && (
+              <p className="muted-note">
+                {a.roadPath.length === 1 && a.status === "route blocked"
+                  ? "No connected road route. Choose a destination on the mapped road network."
+                  : "Following mapped roads. Zoom in for the road route; zoom out for the destination arrow."}
+              </p>
+            )}
             <div className="route-summary">
               <span>{a.loop ? "Repeating patrol" : "One-way route"}</span>
               <span>

@@ -71,6 +71,10 @@ export type Asset = AssetSpec & {
   holding: boolean;
   waypoint: number;
   route: Position[];
+  /** Planned mapped-road geometry; route retains the user's destination waypoints. */
+  roadPath?: Position[];
+  /** Index of the next roadPath point; earlier points are already driven. */
+  roadCursor?: number;
   /** Ground-relative [east, north, up] m/s. Absent from older gateways. */
   velocity?: Position;
   /** Degrees: nose-up and right-wing-down positive. */
@@ -247,6 +251,8 @@ export type TerrainMetadata = {
   verticalReference?: string;
   zeroIsNoData?: boolean;
   detailManifest?: string;
+  /** Optional sourced building coverage supplement, separate from road geometry. */
+  buildingManifest?: string;
   detailRevision?: string;
   landDetailSpacingMeters?: number;
   landSourceName?: string;
