@@ -21,17 +21,23 @@ export function MapCompass({
   return (
     <div className="map-compass" aria-hidden="true">
       <svg viewBox="0 0 40 40" width="40" height="40">
-        <circle cx="20" cy="20" r="17" fill="#1a1a1acc" stroke="#555" />
+        <circle
+          cx="20"
+          cy="20"
+          r="17"
+          fill="var(--theme-panel, #1a1a1acc)"
+          stroke="var(--theme-line, #555)"
+        />
         <g ref={dial}>
-          <path d="M20 6 24.5 20H15.5Z" fill="#e2523f" />
-          <path d="M20 34 24.5 20H15.5Z" fill="#888" />
+          <path d="M20 6 24.5 20H15.5Z" fill="var(--theme-danger, #e2523f)" />
+          <path d="M20 34 24.5 20H15.5Z" fill="var(--theme-muted, #888)" />
           <text
             x="20"
             y="5"
             textAnchor="middle"
             dominantBaseline="middle"
             fontSize="7"
-            fill="#ddd"
+            fill="var(--theme-text, #ddd)"
           >
             N
           </text>

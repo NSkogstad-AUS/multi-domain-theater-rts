@@ -24,7 +24,11 @@ export function UnitIcon({
   return (
     <span
       className="unit-icon"
-      style={{ width: size, height: size, color: TEAM_COLORS[asset.team] }}
+      style={{
+        width: size,
+        height: size,
+        color: `var(--team-${asset.team}, ${TEAM_COLORS[asset.team]})`,
+      }}
       dangerouslySetInnerHTML={{
         __html: unitSymbol(asset.type, asset.domain, asset.team, ""),
       }}

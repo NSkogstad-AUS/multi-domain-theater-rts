@@ -190,7 +190,10 @@ export class RadarRingAnnotations {
     );
     line.renderOrder = 9;
     this.group.add(line);
-    this.label.style.setProperty("--radar-label-color", color);
+    this.label.style.setProperty(
+      "--radar-label-color",
+      `var(--team-${info.side === "friend" ? "blue" : "red"}, ${color})`,
+    );
     this.heading.textContent = info.place.name;
     this.detail.textContent = `${info.model} · ${(info.range / 1000).toLocaleString()} km`;
     this.evidence.textContent = info.evidence;
