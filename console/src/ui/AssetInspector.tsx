@@ -16,6 +16,12 @@ import { DomainIcon, UnitIcon } from "./DomainIcon";
 import { DOMAIN_NAMES, geographic, TEAM_COLORS } from "../simulation/types";
 import type { Asset, World } from "../simulation/types";
 import { parseRoute } from "./interactions";
+
+const WEAPON_KINDS = {
+  sam: "surface-to-air",
+  aam: "air-to-air",
+  "anti-ship": "anti-ship",
+} as const;
 import { LogisticsOrders } from "./LogisticsOrders";
 
 type Props = {
@@ -490,6 +496,27 @@ export function AssetInspector({
           </p>
         )}
       </Section>
+      {!!a.weapons?.length && (
+        <Section title="Weapons">
+          <dl className="data-list">
+            {a.weapons.map((w) => (
+              <div key={w.name}>
+                <dt>
+                  {w.name} · {WEAPON_KINDS[w.kind]}
+                </dt>
+                <dd>
+                  {w.rounds} left · {(w.range / 1000).toFixed(0)} km · Pk{" "}
+                  {(w.pk * 100).toFixed(0)}%
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="muted-note">
+            Fires on its own at detected enemies in range. Pk is a planning
+            assumption.
+          </p>
+        </Section>
+      )}
       <Section title="Platform profile">
         <p className="profile-description">{d.description}</p>
         <dl className="data-list">
