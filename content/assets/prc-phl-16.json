@@ -1,0 +1,19 @@
+{
+  "id": "prc-phl-16",
+  "name": "PHL-16 (PCH-191) rocket launcher",
+  "operator": "PRC",
+  "domain": "ground",
+  "maxSpeed": 16.7,
+  "cruiseSpeed": 11.1,
+  "acceleration": 1.2,
+  "turnRate": 28,
+  "clearance": 1,
+  "endurance": 36000,
+  "dimensions": [
+    12,
+    3,
+    3.5
+  ],
+  "sensorRange": 2000,
+  "description": "8x8 long-range rocket system; 370 mm rockets reported to about 300 km, covering Taiwan from the Fujian coast."
+}
