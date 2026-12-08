@@ -529,13 +529,13 @@ export function AssetInspector({
             <dd>{d.maxSpeed} m/s</dd>
           </div>
           <div>
-            <dt>Coverage radius</dt>
+            <dt>Sensor range</dt>
             <dd>{(d.sensorRange / 1000).toFixed(1)} km</dd>
           </div>
         </dl>
         <p className="muted-note">
-          Fictional platform parameters. Coverage is an illustrative radius,
-          without detection modelling.
+          Planning parameters. Terrain, the radar horizon and sea state shorten
+          the sensor range.
         </p>
       </Section>
       <div className="inspector-remove">
