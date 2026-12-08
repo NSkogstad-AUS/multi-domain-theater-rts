@@ -1,0 +1,19 @@
+{
+  "id": "roc-tuo-chiang",
+  "name": "Tuo Chiang-class corvette",
+  "operator": "ROC",
+  "domain": "surface",
+  "maxSpeed": 22.6,
+  "cruiseSpeed": 12.9,
+  "acceleration": 1,
+  "turnRate": 5,
+  "clearance": 4,
+  "endurance": 216000,
+  "dimensions": [
+    60.4,
+    14,
+    18
+  ],
+  "sensorRange": 40000,
+  "description": "Wave-piercing catamaran missile corvette, 700 t. Hsiung Feng II/III and Sky Sword II. Draft 2.3 m."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "roc-keelung-ddg",
+  "name": "Kee Lung-class destroyer",
+  "operator": "ROC",
+  "domain": "surface",
+  "maxSpeed": 17.0,
+  "cruiseSpeed": 10.3,
+  "acceleration": 0.4,
+  "turnRate": 2.5,
+  "clearance": 12,
+  "endurance": 900000,
+  "dimensions": [
+    171.6,
+    16.8,
+    30
+  ],
+  "sensorRange": 200000,
+  "description": "Ex-USN Kidd-class guided-missile destroyer, 9,800 t. SPS-48E air search; SM-2 and Harpoon. Draft about 10 m."
+}

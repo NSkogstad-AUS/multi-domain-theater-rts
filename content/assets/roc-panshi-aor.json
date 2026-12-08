@@ -1,0 +1,19 @@
+{
+  "id": "roc-panshi-aor",
+  "name": "Panshi fast combat support ship",
+  "operator": "ROC",
+  "domain": "surface",
+  "maxSpeed": 12.9,
+  "cruiseSpeed": 9.3,
+  "acceleration": 0.25,
+  "turnRate": 2,
+  "clearance": 12,
+  "endurance": 1800000,
+  "dimensions": [
+    196,
+    25,
+    40
+  ],
+  "sensorRange": 20000,
+  "description": "ROC Navy replenishment ship, 20,000 t. Fuel, ammunition and stores; helicopter deck."
+}

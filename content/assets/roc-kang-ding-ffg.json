@@ -1,0 +1,19 @@
+{
+  "id": "roc-kang-ding-ffg",
+  "name": "Kang Ding-class frigate",
+  "operator": "ROC",
+  "domain": "surface",
+  "maxSpeed": 12.9,
+  "cruiseSpeed": 7.7,
+  "acceleration": 0.5,
+  "turnRate": 3,
+  "clearance": 8,
+  "endurance": 720000,
+  "dimensions": [
+    125,
+    15.4,
+    30
+  ],
+  "sensorRange": 100000,
+  "description": "La Fayette-type stealth frigate, 3,600 t. Sea Chaparral and Hsiung Feng II. Draft 5.5 m."
+}
