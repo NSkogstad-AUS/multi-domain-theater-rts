@@ -15,5 +15,15 @@
     3.5
   ],
   "sensorRange": 2000,
+  "weapons": [
+    {
+      "name": "Hsiung Feng II",
+      "kind": "anti-ship",
+      "range": 160000,
+      "speed": 280,
+      "pk": 0.5,
+      "rounds": 4
+    }
+  ],
   "description": "Truck-mounted mobile anti-ship missile launcher, Hsiung Feng II/III (published range about 160 km). Targeting comes from offboard radar."
 }
