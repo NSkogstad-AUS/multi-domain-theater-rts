@@ -16,6 +16,16 @@
     4.42
   ],
   "sensorRange": 80000,
+  "weapons": [
+    {
+      "name": "Tien Chien II",
+      "kind": "aam",
+      "range": 60000,
+      "speed": 1100,
+      "pk": 0.55,
+      "rounds": 4
+    }
+  ],
   "dynamics": {
     "airframe": "fixed-wing",
     "stallSpeed": 70
