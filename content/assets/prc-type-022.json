@@ -15,5 +15,15 @@
     12
   ],
   "sensorRange": 30000,
+  "weapons": [
+    {
+      "name": "YJ-83",
+      "kind": "anti-ship",
+      "range": 180000,
+      "speed": 280,
+      "pk": 0.5,
+      "rounds": 8
+    }
+  ],
   "description": "Wave-piercing catamaran fast attack craft, 220 t, eight YJ-83. Draft 1.5 m."
 }
