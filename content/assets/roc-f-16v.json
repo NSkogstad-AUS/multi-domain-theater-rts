@@ -16,6 +16,16 @@
     4.9
   ],
   "sensorRange": 120000,
+  "weapons": [
+    {
+      "name": "AIM-120C",
+      "kind": "aam",
+      "range": 100000,
+      "speed": 1200,
+      "pk": 0.6,
+      "rounds": 4
+    }
+  ],
   "dynamics": {
     "airframe": "fixed-wing",
     "stallSpeed": 70
