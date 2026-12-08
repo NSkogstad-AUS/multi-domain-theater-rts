@@ -15,5 +15,23 @@
     35
   ],
   "sensorRange": 180000,
+  "weapons": [
+    {
+      "name": "HHQ-9B",
+      "kind": "sam",
+      "range": 200000,
+      "speed": 1400,
+      "pk": 0.65,
+      "rounds": 32
+    },
+    {
+      "name": "YJ-18",
+      "kind": "anti-ship",
+      "range": 540000,
+      "speed": 300,
+      "pk": 0.55,
+      "rounds": 8
+    }
+  ],
   "description": "Guided-missile destroyer, 7,500 t, 64 VLS cells: HHQ-9 and YJ-18. Type 346A radar. Draft 6.5 m."
 }
