@@ -7,9 +7,45 @@
   "terrain": "taiwan-strait",
   "startTimeUTC": "2026-06-01T06:00:00Z",
   "environment": {
-    "wind": { "speed": 6, "from": 225 },
-    "current": { "speed": 0.4, "toward": 30 },
-    "seaState": 3
+    "wind": {
+      "speed": 6.4,
+      "from": 13
+    },
+    "current": {
+      "speed": 0.42,
+      "toward": 159
+    },
+    "seaState": 3,
+    "observed": {
+      "windGusts": 9.6,
+      "cloudCover": 0,
+      "lowCloudCover": 0,
+      "precipitation": 0.0,
+      "airTemperature": 25.3,
+      "pressure": 1007.6,
+      "humidity": 80,
+      "waveHeight": 0.96,
+      "waveDirection": 27,
+      "wavePeriod": 4.3,
+      "swellHeight": 0.66,
+      "swellDirection": 44,
+      "seaSurfaceTemperature": 26.8,
+      "seaLevel": 0.63
+    },
+    "source": {
+      "name": "Open-Meteo: ECMWF ERA5 reanalysis; Marine API (wave and ocean current models)",
+      "time": "2026-06-01T06:00Z",
+      "position": [
+        24.2,
+        119.8
+      ],
+      "urls": [
+        "https://archive-api.open-meteo.com/v1/archive?latitude=24.2&longitude=119.8&start_date=2026-06-01&end_date=2026-06-01&timezone=UTC&wind_speed_unit=ms&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ccloud_cover%2Ccloud_cover_low%2Cprecipitation%2Ctemperature_2m%2Cpressure_msl%2Crelative_humidity_2m",
+        "https://marine-api.open-meteo.com/v1/marine?latitude=24.2&longitude=119.8&start_date=2026-06-01&end_date=2026-06-01&timezone=UTC&cell_selection=sea&hourly=wave_height%2Cwave_direction%2Cwave_period%2Cswell_wave_height%2Cswell_wave_direction%2Cocean_current_velocity%2Cocean_current_direction%2Csea_surface_temperature%2Csea_level_height_msl"
+      ],
+      "grid": "/terrains/taiwan-strait/weather-2026-06-01T06.json",
+      "clouds": "/terrains/taiwan-strait/clouds-20260601T0600-60m-512/manifest.json"
+    }
   },
   "view": {
     "bathymetry": true,
@@ -702,237 +738,5 @@
     }
   ],
   "features": [],
-  "assets": [
-    {
-      "id": "A-201",
-      "name": "EAST PATROL",
-      "type": "patrol-aircraft",
-      "team": "blue",
-      "position": [
-        208799.28596133826,
-        100187.99999999984,
-        6000
-      ],
-      "route": [
-        [
-          208799.28596133826,
-          -189243.9999999999,
-          6000
-        ],
-        [
-          269911.2720963632,
-          -189243.9999999999,
-          6000
-        ],
-        [
-          269911.2720963632,
-          100187.99999999984,
-          6000
-        ],
-        [
-          208799.28596133826,
-          100187.99999999984,
-          6000
-        ]
-      ],
-      "loop": true
-    },
-    {
-      "id": "A-202",
-      "name": "COAST PATROL",
-      "type": "patrol-aircraft",
-      "team": "red",
-      "position": [
-        -168057.96187131922,
-        166980.0,
-        6500
-      ],
-      "route": [
-        [
-          -137501.96880380678,
-          244903.9999999999,
-          6500
-        ],
-        [
-          -86575.31369128554,
-          211507.99999999985,
-          6500
-        ],
-        [
-          -168057.96187131922,
-          166980.0,
-          6500
-        ]
-      ],
-      "loop": true
-    },
-    {
-      "id": "A-203",
-      "name": "STRAIT OBSERVER",
-      "type": "recon-uav",
-      "team": "neutral",
-      "position": [
-        -86575.31369128554,
-        -33396.00000000008,
-        4500
-      ],
-      "route": [
-        [
-          -66204.65164627675,
-          22263.99999999992,
-          4500
-        ],
-        [
-          -106945.97573629432,
-          55660.0,
-          4500
-        ],
-        [
-          -86575.31369128554,
-          -33396.00000000008,
-          4500
-        ]
-      ],
-      "loop": true
-    },
-    {
-      "id": "S-201",
-      "name": "EAST WATCH",
-      "type": "patrol-frigate",
-      "team": "blue",
-      "position": [
-        188428.6239163295,
-        0.0,
-        0
-      ],
-      "route": [
-        [
-          188428.6239163295,
-          89056.00000000007,
-          0
-        ],
-        [
-          239355.27902885072,
-          89056.00000000007,
-          0
-        ],
-        [
-          239355.27902885072,
-          0.0,
-          0
-        ],
-        [
-          188428.6239163295,
-          0.0,
-          0
-        ]
-      ],
-      "loop": true
-    },
-    {
-      "id": "S-202",
-      "name": "STRAIT WATCH",
-      "type": "patrol-frigate",
-      "team": "red",
-      "position": [
-        -96760.64471378921,
-        55660.0,
-        0
-      ],
-      "route": [
-        [
-          -86575.31369128554,
-          122451.99999999977,
-          0
-        ],
-        [
-          -56019.320623773085,
-          100187.99999999984,
-          0
-        ],
-        [
-          -96760.64471378921,
-          55660.0,
-          0
-        ]
-      ],
-      "loop": true
-    },
-    {
-      "id": "S-203",
-      "name": "SURVEY SUPPORT",
-      "type": "support-vessel",
-      "team": "neutral",
-      "position": [
-        35648.65857876574,
-        -256036.0000000001,
-        0
-      ],
-      "route": [
-        [
-          117131.30675879943,
-          -278300.0,
-          0
-        ],
-        [
-          86575.31369128698,
-          -311696.00000000006,
-          0
-        ],
-        [
-          35648.65857876574,
-          -256036.0000000001,
-          0
-        ]
-      ],
-      "loop": true
-    },
-    {
-      "id": "U-201",
-      "name": "EAST SURVEY",
-      "type": "survey-uuv",
-      "team": "neutral",
-      "position": [
-        168057.9618713207,
-        -89056.00000000007,
-        -150
-      ],
-      "route": [
-        [
-          168057.9618713207,
-          -77923.99999999993,
-          -150
-        ],
-        [
-          178243.29289382437,
-          -77923.99999999993,
-          -150
-        ],
-        [
-          178243.29289382437,
-          -89056.00000000007,
-          -150
-        ],
-        [
-          168057.9618713207,
-          -89056.00000000007,
-          -150
-        ]
-      ],
-      "loop": true
-    },
-    {
-      "id": "G-201",
-      "name": "FIELD OBSERVER",
-      "type": "field-station",
-      "team": "blue",
-      "position": [
-        76389.98266878187,
-        33396.00000000008,
-        0.0
-      ],
-      "route": [],
-      "loop": false
-    }
-  ]
+  "assets": []
 }
