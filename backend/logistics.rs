@@ -317,6 +317,20 @@ pub fn command(w: &mut World, action: &str, c: &Value) -> Result<String> {
                 e.name,
                 if action == "takeoff" { "on the ground" } else { "alongside" }
             );
+            if action == "takeoff" {
+                let p = w.entities[i].position;
+                let gust = match &w.weather {
+                    Some(x) => x.at(&w.environment, p, w.time()).gust,
+                    None => w.environment.gust,
+                };
+                // ponytail: one gust limit per airframe class, not per type or runway heading.
+                let limit = if w.entities[i].model.rotary() { 23. } else { 30. };
+                ensure!(
+                    gust <= limit,
+                    "{} cannot take off: gusts {gust:.0} m/s exceed its {limit:.0} m/s limit",
+                    w.entities[i].name
+                );
+            }
             let e = &mut w.entities[i];
             let name = e.base.take().unwrap_or_default();
             e.status = "holding";
