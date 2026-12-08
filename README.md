@@ -2,7 +2,7 @@
 
 An extensible, local multi-domain simulation with a Rust backend and an interactive React/Three.js console. Air, surface, underwater and ground assets share one fixed-step clock and move under per-domain physics: fixed-wing and rotary flight, ship and submarine handling, and ground vehicles, with scenario wind, current and sea state ([details](docs/EXTENDING.md#motion-physics)). The reference-driven presentation uses grayscale relief, charcoal water, tactical annotations and a compact inspector.
 
-The initial **Northern Passage** exercise contains 16 assets across four domains. **Coastal Watch** is a five-asset starting example using the same terrain. Land elevations come from a locally stored Lofoten DEM; seabed elevations come from Kartverket's public 50 m bathymetric DTM. Assets use tactical symbols at every zoom level.
+The archived **Northern Passage** (16 assets across four domains) and **Coastal Watch** (five assets) exercises sit off the Taitung coast and double as regression fixtures. Assets use tactical symbols at every zoom level.
 
 **Taiwan Strait** adds a 1,000 km regional theater covering Taiwan, the Fujian coast, Penghu, Kinmen, Matsu, Lanyu, Green Island, Yonaguni, Ishigaki and Batanes. Its 42 scenario references are supplemented by a catalogue of about **36,000 named map records**: cities, towns, villages, hamlets, airports, ports and publicly mapped military facilities. Eight fictional exercise assets operate separately from those references. Open it through **Scenarios → Taiwan Strait**, or launch the server with `--scenario taiwan-strait`.
 
@@ -107,36 +107,28 @@ Scenario positions are **[east, north, altitude]**, in metres relative to the te
 
 Navigation uses bounded speed, acceleration, turning and climb/descent rates. It follows waypoints, stops when its domain cannot traverse a proposed step, and consumes illustrative fuel/energy. Aircraft remain above configured terrain clearance; submerged platforms maintain seabed clearance and a five-metre surface ceiling. A blocked route is reported in the inspector and must be revised; the engine does not currently plan a path around obstacles.
 
-This version is a scenario and movement sandbox. Hydrodynamics, detailed vehicle dynamics, detection, damage, objectives and engagement rules are separate future systems. The displayed coverage ring is illustrative and does not establish sensor detections. Terrain, shoreline contours, water and grid share a circular display boundary inscribed in the source extent (29.1 km diameter for Lofoten). The full square heightfield is retained for physical sampling; the display crops its corners without stretching geography or altering elevations.
+Detection, missile engagements, weather effects on sensors and takeoff, and a replay timeline are modelled coarsely; see `backend/sensing.rs` and `backend/combat.rs` for what each leaves out. Terrain, shoreline contours, water and grid share a circular display boundary inscribed in the source extent. The full square heightfield is retained for physical sampling; the display crops its corners without stretching geography or altering elevations.
 
 ## Terrain provenance
 
-The terrain pack spans a roughly 29.1 km square of Lofoten. **Land now uses Kartverket's national laser DTM**, exported at approximately **3.55 m spacing** into a local quadtree pyramid. The renderer refines tiles as the camera approaches; close views no longer use the old 28 m mesh. Shorelines and contours refine with the terrain. Parent coverage remains visible while child tiles load, and the tile cache and active geometry are bounded. The engine retains a 2,048 × 2,048 grid at approximately 14.2 m spacing for physical sampling.
-
-Underwater terrain uses Kartverket's **native 50 m** seabed DTM, reprojected with nearest-neighbour sampling. Fine land tiles do not add bathymetric survey detail. Available bathymetry covers **82.42%** of cells outside positive land elevations in the revised land model. Missing cells remain zero-valued no-data, appear as gaps in the seabed mesh, and block waterborne movement and spawning. Mesh triangles touching missing data are omitted individually rather than discarding an entire grid square. No generated shelf, displacement noise, smoothing filter or gap filling is applied.
-
-Geometry uses source heights at 1:1 vertical scale; grayscale shading and contours are display treatments. The detailed model peaks at approximately 941 m and reaches approximately −398 m underwater. Downward skirts at tile borders conceal seams between levels of detail; they do not change the top surface or bridge missing coverage. Source exports, request URLs, checksums and acquisition dates are retained in [the terrain pack](content/terrains/lofoten/ATTRIBUTION.md).
-
-Coastal bathymetry is referenced to **chart datum**, while the national land DTM uses **NN2000**. The simulator has a static sea at zero and applies no tidal or vertical datum conversion. This is a visual and physical terrain sandbox, not a seamless surveyed vertical datum or navigation chart.
-
-All runtime terrain data is local. To rebuild the pack explicitly:
+The Taiwan Strait pack uses NOAA ETOPO 2022 (15 arc-second) relief for land and seabed, sampled without smoothing, infill or vertical exaggeration. Sources, checksums and licensing are in [the terrain pack](content/terrains/taiwan-strait/ATTRIBUTION.md). To rebuild it:
 
 ```sh
-uv run --group terrain python tools/import_detail_terrain.py
+uv run --group terrain python tools/import_taiwan.py
 ```
 
-The detail importer retains 64 GeoTIFF exports, resumes from validated local files, and generates seven levels of 129 × 129 height tiles. The current pack is roughly 280 MB including retained sources and physics grids; the detail tiles themselves are 31 MB, stored as gzipped 5 cm Int16 steps. No external terrain requests occur at runtime. `tools/import_terrain.py` remains a legacy Mapzen importer; it replaces the pack and is not the detailed renderer's source. To refresh the bathymetric source, run `tools/import_bathymetry.py` and then rebuild the detail pyramid. Content reload updates the engine metadata and browser mesh together.
+No external terrain requests occur at runtime. Content reload updates the engine metadata and browser mesh together.
 
 ## Recording and replay
 
-World frames and commands are recorded as timestamped JSONL in `logs/`. Unchanged paused frames are stored as small `heartbeat` records containing sequence and freshness timestamps; Rust replay reconstructs their complete world state and original pacing. Every accepted edit and every running frame is still recorded in full. Existing full-frame recordings remain supported. Engine timestamps identify sensor freshness. The simulation runs on its own thread; each client reads a shared latest frame, with bounded buffering and a send timeout. Snapshots serialize borrowed world state once, and clients share the resulting bytes. Recording uses a separate buffered writer thread and flushes at least every 250 ms while active, plus on graceful shutdown. Recording queue exhaustion or write failure stops the server with an error instead of silently dropping records.
+Recording is off by default: pass `--log PATH` to record world frames and commands as timestamped JSONL (a long run can reach gigabytes). Unchanged paused frames are stored as small `heartbeat` records containing sequence and freshness timestamps; Rust replay reconstructs their complete world state and original pacing. Every accepted edit and every running frame is still recorded in full. Existing full-frame recordings remain supported. Engine timestamps identify sensor freshness. The simulation runs on its own thread; each client reads a shared latest frame, with bounded buffering and a send timeout. Snapshots serialize borrowed world state once, and clients share the resulting bytes. Recording uses a separate buffered writer thread and flushes at least every 250 ms while active, plus on graceful shutdown. Recording queue exhaustion or write failure stops the server with an error instead of silently dropping records.
 
 The browser requests `?compact=1` on its default WebSocket endpoint: it receives a full initial frame, small paused heartbeats, and a full frame after each edit or scenario change. Clients without that query keep the complete world-frame protocol. A custom `ws` URL is used unchanged; append `compact=1` to it to opt in. A client that misses an edit due to coalescing is resynchronized with a full frame before receiving further heartbeats.
 
 After stopping the live gateway:
 
 ```sh
-./target/release/theater-server --replay logs/theater-EXAMPLE.jsonl --speed 2
+./target/release/theater-server --replay recordings/run.jsonl --speed 2
 ```
 
 Replay is read-only and preserves scenario/reset boundaries. Each recorded frame includes the corresponding terrain metadata and platform definitions. Replay still requires the referenced local heightfield pack; changing its bytes after recording does not restore historical terrain. Scenario export is an editable new initial definition, not a complete runtime checkpoint: it saves current positions and route definitions, but not elapsed time, fuel, active waypoint, per-unit hold state, or global playback state.

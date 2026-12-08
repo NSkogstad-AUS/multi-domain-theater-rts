@@ -57,11 +57,11 @@ Optional `dynamics` overrides refine a platform without code:
 
 Speeds are m/s, angles and rates degrees or degrees/s, `spoolTime` seconds and `maxGrade` rise/run. Only `airframe` applies to `air` platforms; each field applies only to its domain. Unknown fields are rejected.
 
-`sensorRange` currently controls only the optional coverage circle. Adding an actual sensor model belongs in a simulation system, with explicit state and testable behavior.
+`sensorRange` drives detection in `backend/sensing.rs` (radar horizon, terrain masking, sea state). Optional `weapons` (`name`, `kind`: `sam` | `aam` | `anti-ship`, `range` m, `speed` m/s, `pk`, `rounds`) let a platform engage detected enemies; see `backend/combat.rs`.
 
 ## Add a scenario
 
-Copy `content/scenarios/coastal-watch.json`, or export the current world from the scenario menu. Keep `schemaVersion: 1`, choose a unique lowercase hyphenated ID, and reference an installed terrain pack:
+Copy `content/scenarios-archive/coastal-watch.json`, or export the current world from the scenario menu. Keep `schemaVersion: 1`, choose a unique lowercase hyphenated ID, and reference an installed terrain pack:
 
 ```json
 {
@@ -70,7 +70,7 @@ Copy `content/scenarios/coastal-watch.json`, or export the current world from th
   "name": "My coastal exercise",
   "subtitle": "A small starting scenario",
   "description": "One observation aircraft and a support vessel.",
-  "terrain": "lofoten",
+  "terrain": "taiwan-strait",
   "startTimeUTC": "2026-06-01T06:00:00Z",
   "assets": [
     {
@@ -138,13 +138,13 @@ Create `content/terrains/<id>/metadata.json` and `elevation.f32`. The ID must ma
 
 `heightfield` must be `/terrains/<id>/elevation.f32`. Samples are row-major little-endian float32 metres relative to the pack's declared vertical reference: row zero is north; column zero is west. The whole grid spans the supplied physical width/height. Sea cells must be negative and deep enough for platform clearance. Land values are positive. Keep provenance and source licensing in the pack.
 
-For sourced seabed, retain the native grid, horizontal CRS, vertical datum, acquisition date and download request. `tools/import_bathymetry.py` demonstrates reprojecting the public Kartverket 50 m grid without smoothing or procedural infill. The 14.2 m combined grid does not imply 14.2 m bathymetric detail. Use `bathymetryResolutionMeters`, `bathymetryCoveragePercent` and `verticalReference` to expose these limits in the console.
+For sourced seabed, retain the native grid, horizontal CRS, vertical datum, acquisition date and download request. Do not smooth or procedurally infill; a fine combined grid does not imply fine bathymetric detail. Use `bathymetryResolutionMeters`, `bathymetryCoveragePercent` and `verticalReference` to expose these limits in the console.
 
-Set `zeroIsNoData: true` to reserve zero for missing coverage. Such cells are omitted from the terrain mesh and block waterborne assets. Sampling is conservative: any interpolation cell touching no-data returns zero, so it cannot turn a hole into a fictitious slope. Do not fabricate depths to fill survey gaps. The Lofoten pack retains chart-datum depths with no tide correction; land and seabed are not transformed to one surveyed vertical datum.
+Set `zeroIsNoData: true` to reserve zero for missing coverage. Such cells are omitted from the terrain mesh and block waterborne assets. Sampling is conservative: any interpolation cell touching no-data returns zero, so it cannot turn a hole into a fictitious slope. Do not fabricate depths to fill survey gaps.
 
 The gateway calculates a revision hash from metadata and heightfield bytes. The engine publishes the metadata belonging to its loaded generation; the browser fetches the revision URL and rebuilds its mesh. Restarting a scenario reuses its loaded terrain; select **Reload content files** after editing a pack.
 
-For close-up detail, use `tools/import_detail_terrain.py` as a pyramid importer example. It retains Kartverket laser-DTM GeoTIFF exports and builds seven local levels at 3.55 m finest spacing. The physics grid remains bounded at 2,048 samples per side. `detailManifest` points to `detail/manifest.json`; `detailRevision` identifies its immutable tile directory. The manifest defines `version: 2`, `segments`, `maxLevel`, extent, min/max elevation, `heightStep` and `tileRoot`. Each tile at `<tileRoot>/<level>/<x>-<y>.h16.gz` holds `(segments + 1)²` shared-border samples as little-endian Int16 multiples of `heightStep`, stored as their 2D difference (sample − left − up + upper-left, wrapping) and gzipped. Encode and read tiles with `tools/height_tiles.py`; the console decodes them in `console/src/scene/heightTiles.ts`. Pick the coarsest `heightStep` below the source's vertical accuracy (Lofoten 0.05 m, Taiwan 0.5 m) that keeps min/max elevation within ±32,767 steps; nonzero heights never round to zero, so sea/land sign and zero-as-no-data are preserved. Use a new revision when source data changes.
+For close-up detail, use `tools/import_taiwan.py` as a pyramid importer example. The physics grid remains bounded at 2,048 samples per side. `detailManifest` points to `detail/manifest.json`; `detailRevision` identifies its immutable tile directory. The manifest defines `version: 2`, `segments`, `maxLevel`, extent, min/max elevation, `heightStep` and `tileRoot`. Each tile at `<tileRoot>/<level>/<x>-<y>.h16.gz` holds `(segments + 1)²` shared-border samples as little-endian Int16 multiples of `heightStep`, stored as their 2D difference (sample − left − up + upper-left, wrapping) and gzipped. Encode and read tiles with `tools/height_tiles.py`; the console decodes them in `console/src/scene/heightTiles.ts`. Pick the coarsest `heightStep` below the source's vertical accuracy (Taiwan 0.5 m) that keeps min/max elevation within ±32,767 steps; nonzero heights never round to zero, so sea/land sign and zero-as-no-data are preserved. Use a new revision when source data changes.
 
 `scene/TerrainPyramid.ts` refines according to projected cell size, keeps parents visible until every replacement child is ready, bounds active geometry/cache size, and aborts loads on disposal. Missing-data triangles are omitted independently. Border skirts conceal LOD cracks without changing top-surface heights. Contours use the same tile geometry. Do not use interpolated subdivisions or displacement noise as a substitute for a finer elevation source.
 
