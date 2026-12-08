@@ -120,6 +120,8 @@ export function App() {
   const [selectedPlace, setSelectedPlace] = useState<number | null>(null);
   const [radarModelId, setRadarModelId] = useState<string | null>(null);
   const [radarPreviewShown, setRadarPreviewShown] = useState(true);
+  /** Replay position while the scrubber is held; sent as a seek on release. */
+  const [scrub, setScrub] = useState<number | null>(null);
   const [pickedCell, setCell] = useState<GridCell | null>(null);
   const [cloudStatus, setCloudStatus] = useState(
     "Loading satellite cloud observations…",
@@ -693,9 +695,33 @@ export function App() {
               className="sim-time"
               title="Elapsed simulation time · exercise clock (Zulu)"
             >
-              T+{formatTime(world?.time ?? 0)}
+              T+{formatTime(scrub ?? world?.time ?? 0)}
               <span>{elapsedClock}Z</span>
             </time>
+            {world?.history && world.history[1] - world.history[0] >= 10 && (
+              <input
+                type="range"
+                className="replay-scrub"
+                aria-label="Replay: drag back through the run"
+                title="Drag back through the run; release to continue from there"
+                disabled={!enabled}
+                min={world.history[0]}
+                max={world.history[1]}
+                step={10}
+                value={scrub ?? world.time}
+                onChange={(e) => setScrub(Number(e.target.value))}
+                onPointerUp={() => {
+                  if (scrub !== null && scrub < world.time - 1)
+                    command("seek", { time: scrub });
+                  setScrub(null);
+                }}
+                onKeyUp={(e) => {
+                  if (!e.key.startsWith("Arrow") || scrub === null) return;
+                  command("seek", { time: scrub });
+                  setScrub(null);
+                }}
+              />
+            )}
             <span className="toolbar-divider" />
             <button
               className={`run-button ${world?.running ? "running" : ""}`}
