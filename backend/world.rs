@@ -289,6 +289,15 @@ pub struct World {
     /// Airfields and harbours from the terrain pack.
     pub facilities: Arc<Vec<crate::logistics::Facility>>,
     pub events: Vec<Value>,
+    /// Fixed radar and launcher sites from the terrain pack, as loaded and as fought.
+    site_pack: Vec<crate::combat::Site>,
+    pub sites: Vec<crate::combat::Site>,
+    pub missiles: Vec<crate::combat::Missile>,
+    pub missile_seq: u64,
+    /// Combat draws (see combat::draw).
+    pub rng: u64,
+    /// Saved states for scrubbing back through the run, oldest first.
+    history: Vec<Frame>,
     /// Changes when the simulation itself rewrites routes (harbour transits),
     /// so the server knows static frame content is stale without an edit.
     pub revision: u64,
@@ -446,6 +455,7 @@ impl World {
         let weather = Self::weather(&config["scenario"], &terrain)?;
         if self.terrain.as_ref().map(|t| t.folder != terrain.folder).unwrap_or(true) {
             self.facilities = Arc::new(crate::logistics::load(&terrain)?);
+            self.site_pack = crate::combat::load(&terrain)?;
         }
         let harbour = crate::harbour::HarbourSpec::read(&config["scenario"], &defs, &terrain)?
             .map(crate::harbour::HarbourState::new);
@@ -466,6 +476,11 @@ impl World {
             harbour.reset();
         }
         self.tick = 0;
+        self.sites.clone_from(&self.site_pack);
+        self.missiles.clear();
+        self.missile_seq = 0;
+        self.rng = 0x9E37_79B9_7F4A_7C15;
+        self.history.clear();
         self.sequence = 0;
         self.running = false;
         self.generation += 1;
