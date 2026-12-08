@@ -1,0 +1,19 @@
+{
+  "id": "prc-type-055",
+  "name": "Type 055 (Renhai) destroyer",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 15.4,
+  "cruiseSpeed": 9.3,
+  "acceleration": 0.4,
+  "turnRate": 2.5,
+  "clearance": 9,
+  "endurance": 1008000,
+  "dimensions": [
+    180,
+    20,
+    40
+  ],
+  "sensorRange": 200000,
+  "description": "Large guided-missile destroyer, about 13,000 t, 112 VLS cells. Type 346B dual-band radar. Draft 6.6 m."
+}

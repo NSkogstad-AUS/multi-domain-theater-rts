@@ -1,0 +1,19 @@
+{
+  "id": "prc-type-054a",
+  "name": "Type 054A (Jiangkai II) frigate",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 13.9,
+  "cruiseSpeed": 9.3,
+  "acceleration": 0.5,
+  "turnRate": 3,
+  "clearance": 7,
+  "endurance": 900000,
+  "dimensions": [
+    134,
+    16,
+    30
+  ],
+  "sensorRange": 120000,
+  "description": "Most numerous PLAN frigate, 4,000 t. HHQ-16 and YJ-83. Draft 5 m."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "prc-type-056a",
+  "name": "Type 056A (Jiangdao) corvette",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 12.9,
+  "cruiseSpeed": 8.2,
+  "acceleration": 0.6,
+  "turnRate": 4,
+  "clearance": 5,
+  "endurance": 540000,
+  "dimensions": [
+    89,
+    11.1,
+    20
+  ],
+  "sensorRange": 40000,
+  "description": "Coastal anti-submarine corvette, 1,500 t, towed sonar. Draft 4 m."
+}

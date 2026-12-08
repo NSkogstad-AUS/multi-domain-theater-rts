@@ -1,0 +1,19 @@
+{
+  "id": "prc-type-052d",
+  "name": "Type 052D (Luyang III) destroyer",
+  "operator": "PRC",
+  "domain": "surface",
+  "maxSpeed": 15.4,
+  "cruiseSpeed": 9.3,
+  "acceleration": 0.45,
+  "turnRate": 2.8,
+  "clearance": 9,
+  "endurance": 900000,
+  "dimensions": [
+    157,
+    18,
+    35
+  ],
+  "sensorRange": 180000,
+  "description": "Guided-missile destroyer, 7,500 t, 64 VLS cells: HHQ-9 and YJ-18. Type 346A radar. Draft 6.5 m."
+}
