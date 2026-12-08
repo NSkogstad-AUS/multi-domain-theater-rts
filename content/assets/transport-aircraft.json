@@ -1,0 +1,19 @@
+{
+  "id": "transport-aircraft",
+  "name": "Heavy transport aircraft",
+  "domain": "air",
+  "maxSpeed": 230,
+  "cruiseSpeed": 200,
+  "acceleration": 4,
+  "turnRate": 4,
+  "climbRate": 10,
+  "clearance": 300,
+  "endurance": 43200,
+  "dimensions": [
+    47,
+    50,
+    15
+  ],
+  "sensorRange": 2000,
+  "description": "Fictional four-engine transport. Needs an air base or international airport (over 45 m)."
+}

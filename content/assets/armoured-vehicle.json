@@ -1,0 +1,18 @@
+{
+  "id": "armoured-vehicle",
+  "name": "Armoured fighting vehicle",
+  "domain": "ground",
+  "maxSpeed": 17,
+  "cruiseSpeed": 8,
+  "acceleration": 1.2,
+  "turnRate": 30,
+  "clearance": 1,
+  "endurance": 43200,
+  "dimensions": [
+    8,
+    3.5,
+    2.8
+  ],
+  "sensorRange": 3000,
+  "description": "Tracked armoured vehicle. Crosses water only aboard a landing ship or ferry."
+}
