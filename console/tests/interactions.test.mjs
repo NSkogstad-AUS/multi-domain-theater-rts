@@ -47,6 +47,175 @@ const { outputFiles } = await build({
 const { TheaterRenderer } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
+test("radar station selection switches and clears previews while retaining hostile context for friendly radars", () => {
+  const instance = Object.create(TheaterRenderer.prototype);
+  instance.scene = new THREE.Scene();
+  instance.terrain = {
+    elevations: new Float32Array(4),
+    metadata: { width: 2, height: 2, widthMeters: 20000, heightMeters: 20000 },
+  };
+  instance.world = {
+    scenario: {
+      labels: [
+        {
+          name: "Taiwan radar",
+          kind: "military-site",
+          position: [0, 0, 0],
+          radar: { models: [{ id: "fps-117" }, { id: "hr-3000" }] },
+        },
+        {
+          name: "Radar station",
+          kind: "military-site",
+          position: [0, 0, 0],
+          geographic: { latitude: 25, longitude: 119 },
+        },
+        {
+          name: "Unknown Taiwan radar",
+          kind: "military-site",
+          position: [0, 0, 0],
+          radar: { models: [] },
+        },
+      ],
+    },
+  };
+  instance.threats = new THREE.Group();
+  instance.friendlyRadarRings = new THREE.Group();
+  const ring = new THREE.Object3D();
+  instance.threats.add(ring);
+  instance.radarVolume = null;
+  instance.radarPreview = null;
+  instance.clipToBoundary = (m) => m;
+  instance.invalidate = () => {};
+  instance.updateSiteHighlight = () => {};
+  const preview = {
+    id: "fps-117",
+    name: "FPS117",
+    range: 5000,
+    rotating: true,
+  };
+  instance.setSelectedPlace(0);
+  instance.setRadarPreview(preview);
+  assert.ok(instance.radarVolume);
+  assert.equal(
+    instance.friendlyRadarRings.children[0].userData.range,
+    preview.range,
+    "selected ring matches the dome preview",
+  );
+  assert.equal(
+    ring.visible,
+    true,
+    "friendly preview retains enabled hostile rings",
+  );
+  const old = instance.radarVolume;
+  let disposed = false;
+  old.group.children[0].geometry.addEventListener(
+    "dispose",
+    () => (disposed = true),
+  );
+  instance.setRadarPreview({ ...preview, id: "hr-3000", range: 7000 });
+  assert.equal(
+    instance.friendlyRadarRings.children[0].userData.range,
+    7000,
+    "alternative model updates the persistent ring radius",
+  );
+  assert.equal(disposed, true);
+  assert.equal(old.group.parent, null);
+  assert.notEqual(instance.radarVolume, old);
+  instance.setRadarPreview(null);
+  assert.equal(instance.radarVolume, null);
+  instance.setSelectedPlace(1);
+  assert.ok(instance.radarVolume, "hostile radar selection still works");
+  assert.equal(
+    ring.visible,
+    false,
+    "hostile dome retains its existing replacement behavior",
+  );
+  instance.setRadarPreview(preview);
+  instance.setSelectedPlace(2);
+  assert.equal(
+    instance.radarVolume,
+    null,
+    "a named model cannot be assigned to an unverified station",
+  );
+  instance.setRadarPreview({
+    id: "generic-unverified",
+    name: "Unverified model",
+    range: 300000,
+    rotating: true,
+    assumed: true,
+  });
+  assert.ok(
+    instance.radarVolume,
+    "unverified station gets its labelled generic planning dome",
+  );
+  assert.equal(
+    instance.radarVolume.group.children[1].visible,
+    true,
+    "the dome wireframe is visible",
+  );
+  assert.equal(instance.radarVolume.rotating, true);
+  instance.radarVolume.update(2, true);
+  assert.equal(
+    instance.radarVolume.group.children[3].visible,
+    true,
+    "generic dome has an illustrative sweep",
+  );
+  assert.equal(ring.visible, true);
+  instance.setSelectedPlace(null);
+  assert.equal(
+    instance.scene.children.length,
+    0,
+    "clearing selection releases the preview",
+  );
+});
+
+test("hostile radar rings match the full dome radius and keep their over-land boundary", () => {
+  const instance = Object.create(TheaterRenderer.prototype);
+  const places = [
+    {
+      name: "Radar station",
+      kind: "military-site",
+      position: [0, 0, 100],
+      geographic: { latitude: 25, longitude: 119 },
+    },
+  ];
+  instance.world = { scenario: { labels: places } };
+  instance.scene = new THREE.Scene();
+  instance.threats = new THREE.Group();
+  instance.terrain = {
+    elevations: new Float32Array(4).fill(100),
+    metadata: {
+      width: 2,
+      height: 2,
+      widthMeters: 1000000,
+      heightMeters: 1000000,
+    },
+  };
+  instance.selectedPlace = null;
+  instance.radarVolume = null;
+  instance.radarPreview = null;
+  instance.threatCatalogue = null;
+  instance.clipToBoundary = (m) => m;
+  instance.invalidate = () => {};
+  instance.updateSiteHighlight = () => {};
+  instance.updateThreats(places);
+  const ring = instance.threats.children[0];
+  const xyz = ring.geometry.attributes.position.array;
+  assert.equal(xyz.length, 180 * 2 * 3, "complete circle retained over land");
+  instance.setSelectedPlace(0);
+  const dome = instance.radarVolume;
+  const radius = dome.data.steps * dome.data.step;
+  assert.equal(radius, 300000);
+  for (let i = 0; i < xyz.length; i += 3) {
+    assert.ok(Math.abs(Math.hypot(xyz[i], xyz[i + 2]) - radius) < 0.1);
+    assert.equal(xyz[i + 1], 125);
+  }
+  instance.setSelectedPlace(null);
+  for (const r of instance.threats.children) {
+    r.geometry.dispose();
+    r.material.dispose();
+  }
+});
 test("the continuous ocean uses live harbour mask uniforms across scenario changes", () => {
   const instance = Object.create(TheaterRenderer.prototype);
   const mask = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
@@ -166,6 +335,16 @@ test("display preferences survive invalid storage and reveal underwater assets w
     "focusing an asset preserves hidden place references",
   );
   assert.equal(options.grid, DEFAULT_VIEW.grid);
+  assert.equal(
+    options.friendlyRadarRings,
+    true,
+    "old preferences enable the new blue ring layer",
+  );
+  assert.equal(
+    readViewOptions({ getItem: () => '{"friendlyRadarRings":false}' })
+      .friendlyRadarRings,
+    false,
+  );
   assert.equal(options.domains.air, true);
   const revealed = revealAsset(options, "subsurface");
   assert.equal(revealed.bathymetry, true);
@@ -470,7 +649,11 @@ test("paused asset and place markers match the rendered camera during repeated o
     })),
     scenario: {
       labels: [
-        { name: "Fixed reference", kind: "island", position: [12000, 13000, 0] },
+        {
+          name: "Fixed reference",
+          kind: "island",
+          position: [12000, 13000, 0],
+        },
       ],
     },
   };
@@ -480,7 +663,7 @@ test("paused asset and place markers match the rendered camera during repeated o
     instance.world.assets.map((a) => {
       const root = new THREE.Group();
       root.position.set(a.position[0], a.position[2], -a.position[1]);
-      return [a.id, { root, label: element(), stem: {}, trail: {} }];
+      return [a.id, { root, label: element(), stem: {}, trail: {}, goal: {}, goalMarker: element(), goalPoint: null }];
     }),
   );
   instance.placeLabels = [element()];
@@ -585,6 +768,7 @@ test("hiding place names keeps facility markers, outlines and features", () => {
   instance.siteHighlight = new THREE.Group();
   instance.threats = new THREE.Group();
   instance.grid = new THREE.Group();
+  instance.friendlyRadarRings = new THREE.Group();
   instance.contours = new THREE.Group();
   instance.water = { material: { uniforms: { uOpacity: { value: 1 } } } };
   instance.hoveredPlace = null;
@@ -595,8 +779,77 @@ test("hiding place names keeps facility markers, outlines and features", () => {
   assert.equal(instance.siteHighlight.visible, true);
   assert.equal(instance.options.labels, true);
   assert.equal(instance.threats.visible, false, "threat rings are opt-in");
+  assert.equal(
+    instance.friendlyRadarRings.visible,
+    true,
+    "blue rings are visible without a selection",
+  );
   instance.setOptions({ ...DEFAULT_VIEW, threats: true });
   assert.equal(instance.threats.visible, true);
+  instance.setOptions({
+    ...DEFAULT_VIEW,
+    friendlyRadarRings: false,
+    threats: true,
+  });
+  assert.equal(instance.friendlyRadarRings.visible, false);
+  assert.equal(
+    instance.threats.visible,
+    true,
+    "red and blue layers are independent",
+  );
+});
+
+test("persistent blue ring geometry survives selection and is rebuilt only for changed station content", () => {
+  const instance = Object.create(TheaterRenderer.prototype);
+  instance.friendlyRadarRings = new THREE.Group();
+  instance.threats = new THREE.Group();
+  instance.scene = new THREE.Scene();
+  instance.terrain = {
+    metadata: {
+      width: 2,
+      height: 2,
+      widthMeters: 1000000,
+      heightMeters: 1000000,
+    },
+    elevations: new Float32Array(4).fill(-100),
+  };
+  instance.clipToBoundary = (m) => m;
+  instance.invalidate = () => {};
+  instance.updateSiteHighlight = () => {};
+  const places = [
+    {
+      id: "xiyu",
+      name: "Xiyu Radar Station",
+      kind: "military-site",
+      position: [0, 0, 0],
+      radar: { models: [] },
+    },
+  ];
+  instance.world = { scenario: { labels: places } };
+  instance.radarVolume = null;
+  instance.radarPreview = null;
+  instance.updateFriendlyRadarRings(places);
+  const ring = instance.friendlyRadarRings.children[0];
+  assert.ok(ring);
+  instance.setSelectedPlace(0);
+  instance.setSelectedPlace(null);
+  assert.equal(instance.friendlyRadarRings.children[0], ring);
+  assert.equal(
+    ring.visible,
+    true,
+    "clearing a selection does not hide the blue ring",
+  );
+  instance.updateFriendlyRadarRings(places);
+  assert.equal(
+    instance.friendlyRadarRings.children[0],
+    ring,
+    "world heartbeats reuse geometry",
+  );
+  let disposed = false;
+  ring.geometry.addEventListener("dispose", () => (disposed = true));
+  instance.updateFriendlyRadarRings([]);
+  assert.equal(disposed, true);
+  assert.equal(instance.friendlyRadarRings.children.length, 0);
 });
 
 test("Center theater returns local harbour exercises to their harbour camera target", () => {

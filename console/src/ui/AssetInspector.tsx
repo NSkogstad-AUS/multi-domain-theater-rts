@@ -16,6 +16,7 @@ import { DomainIcon, UnitIcon } from "./DomainIcon";
 import { DOMAIN_NAMES, geographic, TEAM_COLORS } from "../simulation/types";
 import type { Asset, World } from "../simulation/types";
 import { parseRoute } from "./interactions";
+import { LogisticsOrders } from "./LogisticsOrders";
 
 type Props = {
   asset: Asset;
@@ -27,6 +28,11 @@ type Props = {
   onClose: () => void;
   command: (a: string, p?: Record<string, unknown>) => void;
   onError: (m: string) => void;
+  /** Arm a click-on-map move order for this asset. */
+  onMove: () => void;
+  /** Draft a multi-point route on the map. */
+  onDrawRoute: () => void;
+  onSelectGroup: (name: string) => void;
 };
 export function AssetInspector({
   asset: a,
@@ -38,6 +44,9 @@ export function AssetInspector({
   onClose,
   command,
   onError,
+  onMove,
+  onDrawRoute,
+  onSelectGroup,
 }: Props) {
   const d = world.definitions[a.type],
     geo = geographic(world.terrain, a.position);
@@ -161,6 +170,27 @@ export function AssetInspector({
               : "Neutral"}
         </span>
         <span className="state-label">{a.status}</span>
+      </div>
+      <div className="asset-tags">
+        {a.team !== "neutral" && (
+          <span
+            className={`detect-tag ${a.detected ? "seen" : ""}`}
+            title="Whether the other side currently holds a contact on this unit"
+          >
+            {(a.detected ?? 0) & (a.team === "blue" ? 2 : 1)
+              ? "Detected by enemy"
+              : "Undetected"}
+          </span>
+        )}
+        {a.group && (
+          <button
+            className="group-tag"
+            onClick={() => onSelectGroup(a.group!)}
+            title="Select the whole task group"
+          >
+            Group {a.group}
+          </button>
+        )}
       </div>
       <div className="inspector-actions">
         <button className="accent-button" onClick={onFocus}>
@@ -311,6 +341,13 @@ export function AssetInspector({
           </>
         }
       >
+        <LogisticsOrders
+          asset={a}
+          world={world}
+          enabled={enabled}
+          command={command}
+          onMove={onMove}
+        />
         <div className="order-buttons">
           <button
             disabled={!enabled || a.holding}
@@ -358,11 +395,20 @@ export function AssetInspector({
           <>
             <button
               className="text-button"
-              disabled={!enabled}
-              onClick={editRoute}
+              disabled={!enabled || harbourActive}
+              onClick={onDrawRoute}
+              title="Click waypoints on the map. Drag a waypoint to move it."
             >
               <Route size={12} />
-              Edit route
+              Draw
+            </button>
+            <button
+              className="text-button"
+              disabled={!enabled}
+              onClick={editRoute}
+              title="Type waypoint coordinates"
+            >
+              Edit
             </button>
           </>
         }
@@ -440,7 +486,7 @@ export function AssetInspector({
           </>
         ) : (
           <p className="muted-note">
-            No route assigned. Add waypoints to move this asset.
+            No route. Draw one, or right-click the map to move.
           </p>
         )}
       </Section>

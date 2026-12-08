@@ -211,6 +211,21 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
       "© OpenStreetMap contributors",
     );
     await fixture("terrains/test/structures/old.bin", "obsolete city revision");
+    await fixture(
+      "terrains/test/clouds-test/manifest.json",
+      JSON.stringify({
+        frames: [{ file: "20260601T0600.png" }],
+      }),
+    );
+    await fixture(
+      "terrains/test/clouds-test/20260601T0600.png",
+      Buffer.from([1, 3, 5, 7]),
+    );
+    await fixture("terrains/test/clouds-test/full-disk.nc", "import source");
+    await fixture(
+      "terrains/test/clouds-test/20260601T0600.json",
+      "import receipt",
+    );
     await fixture("terrains/test/bathymetry-50m.asc", "raw source");
     await fixture(
       "terrains/test/detail/old/0/0-0.h16.gz",
@@ -229,6 +244,8 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
       `terrains/test/structures/${revision}.bin`,
       "terrains/test/structures/sources.json",
       "terrains/test/structures/ATTRIBUTION.md",
+      "terrains/test/clouds-test/manifest.json",
+      "terrains/test/clouds-test/20260601T0600.png",
     ])
       assert.deepEqual(
         await readFile(join(output, file)),
@@ -240,6 +257,8 @@ test("web builds retain runtime terrain bytes and attribution while excluding im
       "bathymetry-50m.asc",
       "detail/old/0/0-0.h16.gz",
       "structures/old.bin",
+      "clouds-test/full-disk.nc",
+      "clouds-test/20260601T0600.json",
     ])
       await assert.rejects(access(join(output, "terrains/test", file)), {
         code: "ENOENT",
