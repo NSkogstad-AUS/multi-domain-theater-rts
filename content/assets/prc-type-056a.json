@@ -15,5 +15,15 @@
     20
   ],
   "sensorRange": 40000,
+  "weapons": [
+    {
+      "name": "YJ-83",
+      "kind": "anti-ship",
+      "range": 180000,
+      "speed": 280,
+      "pk": 0.5,
+      "rounds": 4
+    }
+  ],
   "description": "Coastal anti-submarine corvette, 1,500 t, towed sonar. Draft 4 m."
 }
