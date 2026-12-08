@@ -270,14 +270,14 @@ class RustGatewayTests(unittest.IsolatedAsyncioTestCase):
             shutil.copytree(ROOT / 'content/assets', content / 'assets')
             shutil.copytree(ROOT / 'content/scenarios', content / 'scenarios')
             shutil.copytree(ROOT / 'content/scenarios-archive', content / 'scenarios-archive')
-            terrain = content / 'terrains/lofoten'
+            terrain = content / 'terrains/taiwan-strait'
             terrain.mkdir(parents=True)
-            for pack in (ROOT / 'content/terrains').iterdir():
-                if pack.is_dir() and pack.name != 'lofoten':
-                    (content / 'terrains' / pack.name).symlink_to(pack, target_is_directory=True)
-            for name in ['metadata.json', 'elevation.f32']:
-                shutil.copyfile(ROOT / 'content/terrains/lofoten' / name, terrain / name)
-            (terrain / 'detail').symlink_to(ROOT / 'content/terrains/lofoten/detail', target_is_directory=True)
+            source = ROOT / 'content/terrains/taiwan-strait'
+            for entry in source.iterdir():
+                if entry.name in ['metadata.json', 'elevation.f32']:
+                    shutil.copyfile(entry, terrain / entry.name)
+                else:
+                    (terrain / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
             await self.start('--content', str(content))
             initial = self.initial
             platform = content / 'assets/recon-uav.json'
