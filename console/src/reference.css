@@ -2049,3 +2049,15 @@ button.place-label .reference-name {
 .group-tag:hover {
   color: #ddd;
 }
+
+/* Replay scrubber beside the run clock */
+.replay-scrub {
+  width: 120px;
+  accent-color: var(--accent, #6799d5);
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+.replay-scrub:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
