@@ -15,6 +15,9 @@ import height_tiles
 
 ROOT=Path(__file__).resolve().parents[1]
 PACK=ROOT/'content/terrains/taiwan-strait'
+# The Taiwan Strait's shallow banks and channels need intervals below 100 m.
+# These are isolines of the retained NOAA grid, not additional depth samples.
+SHALLOW_LEVELS = [-10, -20, -30, -50, -75, -100, -150, -200, -300]
 
 
 def main():
@@ -30,7 +33,8 @@ def main():
     generator=contourpy.contour_generator(x=x,y=north,z=heights,line_type='Separate',corner_mask=False)
     tolerance=manifest['sampleSpacingMeters']/4
     paths=[]
-    for level in manifest['contourLevels']:
+    levels=sorted(set(SHALLOW_LEVELS + [level for level in manifest['contourLevels'] if level < 0]))
+    for level in levels:
         if level>=0:continue
         for points in generator.lines(level):
             line=LineString(points)
@@ -41,6 +45,7 @@ def main():
             paths.append({'level':level,'span':round(math.hypot(east-west,north-south)),
                           'points':[[round(a),round(b)] for a,b in line.coords]})
     result={'version':1,'sourceRevision':manifest['revision'],'sourceSpacingMeters':manifest['sampleSpacingMeters'],
+            'levels':levels,'sourceUrl':'https://www.ncei.noaa.gov/products/etopo-global-relief-model',
             'simplificationMeters':tolerance,'note':'ETOPO depth isolines, stitched across tile boundaries. Cartographic simplification only; source heights are unchanged.',
             'paths':paths}
     out=PACK/'bathymetry-contours.json';out.write_text(json.dumps(result,separators=(',',':')))
