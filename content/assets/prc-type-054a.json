@@ -15,5 +15,23 @@
     30
   ],
   "sensorRange": 120000,
+  "weapons": [
+    {
+      "name": "HHQ-16",
+      "kind": "sam",
+      "range": 40000,
+      "speed": 1000,
+      "pk": 0.55,
+      "rounds": 32
+    },
+    {
+      "name": "YJ-83",
+      "kind": "anti-ship",
+      "range": 180000,
+      "speed": 280,
+      "pk": 0.5,
+      "rounds": 8
+    }
+  ],
   "description": "Most numerous PLAN frigate, 4,000 t. HHQ-16 and YJ-83. Draft 5 m."
 }
