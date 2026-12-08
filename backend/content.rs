@@ -88,6 +88,13 @@ pub fn validate_definitions(definitions: &Value) -> Result<BTreeMap<String, Defi
             number(n, "platform dimension", 0.1, 1000.)?;
         }
         number(&d["sensorRange"], "sensorRange", 0., 200000.)?;
+        if let Some(v) = d.get("cargo") {
+            number(v, "cargo", 0., 200.)?;
+            ensure!(d["domain"] == "surface", "Only surface vessels carry vehicles");
+        }
+        if let Some(v) = d.get("amphibious") {
+            ensure!(v.is_boolean(), "amphibious must be true or false");
+        }
         for k in [
             "maxSpeed",
             "cruiseSpeed",
@@ -165,10 +172,19 @@ pub fn validate_asset(
     }
     let floor = terrain.sample(spec.position);
     match d.domain {
-        Domain::Ground => ensure!(
-            floor >= 0. && !(terrain.zero_is_no_data && floor == 0.),
-            "Ground asset must start on known land"
-        ),
+        Domain::Ground => {
+            ensure!(
+                floor >= 0. && !(terrain.zero_is_no_data && floor == 0.),
+                "Ground asset must start on known land"
+            );
+            for p in &spec.route {
+                let f = terrain.sample(*p);
+                ensure!(
+                    f >= 0. && !(terrain.zero_is_no_data && f == 0.),
+                    "Ground units cross water only aboard a transport: route over land, or embark on a landing ship or ferry"
+                );
+            }
+        }
         Domain::Surface => ensure!(
             floor <= -d.clearance,
             "Choose water deeper than the platform clearance"
@@ -504,16 +520,27 @@ impl Catalog {
             scenarios: BTreeMap::new(),
             summaries: json!([]),
         };
-        for path in json_files(&root.join("scenarios"))? {
-            let s = read_json(&path)?;
+        // Archived scenarios stay loadable by id (tests, imports) but are not listed.
+        let mut listed = Vec::new();
+        let archive = root.join("scenarios-archive");
+        let mut paths = json_files(&root.join("scenarios"))?;
+        let shown = paths.len();
+        if archive.is_dir() {
+            paths.extend(json_files(&archive)?);
+        }
+        for (i, path) in paths.iter().enumerate() {
+            let s = read_json(path)?;
             catalog.validate_scenario(&s)?;
             let id = s["id"].as_str().unwrap().to_owned();
+            if i < shown {
+                listed.push(id.clone());
+            }
             ensure!(
                 catalog.scenarios.insert(id, s).is_none(),
                 "Duplicate scenario ID"
             );
         }
-        catalog.summaries=Value::Array(catalog.scenarios.values().map(|s|json!({
+        catalog.summaries=Value::Array(listed.iter().map(|id|&catalog.scenarios[id]).map(|s|json!({
             "id":s["id"],"name":s["name"],"subtitle":s["subtitle"].as_str().unwrap_or(""),
             "description":s["description"].as_str().unwrap_or(""),"assetCount":s["assets"].as_array().unwrap().len()
         })).collect());

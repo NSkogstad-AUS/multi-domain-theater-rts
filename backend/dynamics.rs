@@ -92,10 +92,22 @@ pub struct Model {
     t_steer: f64,
     max_rudder: f64,
     rudder_rate: f64,
+    /// Vehicles carried, and whether it can land them on a beach.
+    pub cargo: usize,
+    pub amphibious: bool,
     // Ground vehicle.
     wheelbase: f64,
     max_steer: f64,
     max_grade: f64,
+}
+
+impl Model {
+    pub fn length(&self) -> f64 {
+        self.length
+    }
+    pub fn rotary(&self) -> bool {
+        self.kind == Kind::Rotary
+    }
 }
 
 const CL_MAX: f64 = 1.5;
@@ -137,6 +149,8 @@ impl Model {
             burn: 100. / d.endurance,
             effort_cruise: 1.,
             drag: d.acceleration / (vmax * vmax),
+            cargo: d.cargo,
+            amphibious: d.amphibious,
             ..Self::default()
         };
         match kind {
@@ -196,9 +210,17 @@ impl Model {
 /// Scenario weather and water: `environment` in a scenario file.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Environment {
-    wind: [f64; 2],    // toward east/north, m/s at 10 m above ground
-    current: [f64; 2], // toward east/north, m/s
-    sea_state: f64,
+    pub(crate) wind: [f64; 2],    // toward east/north, m/s at 10 m above ground
+    pub(crate) current: [f64; 2], // toward east/north, m/s
+    pub(crate) sea_state: f64,
+}
+
+/// WMO code 3700 sea state for a significant wave height in metres.
+pub fn sea_state(wave_height: f64) -> f64 {
+    [0., 0.1, 0.5, 1.25, 2.5, 4., 6., 9., 14.]
+        .iter()
+        .position(|top| wave_height <= *top)
+        .unwrap_or(9) as f64
 }
 impl Environment {
     pub fn read(v: Option<&Value>) -> Result<Self> {
@@ -207,10 +229,27 @@ impl Environment {
         };
         let fields = v.as_object().context("environment must be an object")?;
         ensure!(
-            fields
-                .keys()
-                .all(|k| ["wind", "current", "seaState"].contains(&k.as_str())),
-            "environment supports wind, current and seaState"
+            fields.keys().all(
+                |k| ["wind", "current", "seaState", "observed", "source"].contains(&k.as_str())
+            ),
+            "environment supports wind, current, seaState, observed and source"
+        );
+        // Display-only measurements (tools/import_environment.py); the dynamics ignore them.
+        if let Some(o) = v.get("observed") {
+            let o = o
+                .as_object()
+                .context("environment observed must be an object")?;
+            ensure!(
+                o.len() <= 64,
+                "environment observed is limited to 64 values"
+            );
+            for (k, x) in o {
+                number(x, &format!("observed {k}"), -1e5, 1e5)?;
+            }
+        }
+        ensure!(
+            v.get("source").is_none_or(Value::is_object),
+            "environment source must be an object"
         );
         // Wind is reported "from" a bearing; current is set "toward" one.
         let vector = |key: &str, bearing: &str, max: f64, flip: f64| -> Result<[f64; 2]> {
@@ -302,7 +341,8 @@ fn burn(e: &mut Entity, effort: f64, dt: f64) -> Option<&'static str> {
 /// Advance one entity by dt. Returns an event to report, if any.
 pub fn step(e: &mut Entity, t: &Terrain, env: &Environment, dt: f64) -> Option<&'static str> {
     match e.model.kind {
-        _ if e.status == "terrain impact" => None,
+        // Parked, alongside or carried: logistics owns these.
+        _ if matches!(e.status, "terrain impact" | "landed" | "docked" | "embarked") => None,
         Kind::Static => None,
         Kind::FixedWing => fly(e, t, env, dt),
         Kind::Rotary => hover(e, t, env, dt),
@@ -941,5 +981,22 @@ mod tests {
             "station keeps: {:?}",
             e.position
         );
+    }
+
+    #[test]
+    fn observed_weather_is_numeric_and_display_only() {
+        let ok = json!({"wind":{"speed":6,"from":13},"observed":{"cloudCover":40},"source":{"name":"x"}});
+        let plain = json!({"wind":{"speed":6,"from":13}});
+        assert_eq!(
+            format!("{:?}", Environment::read(Some(&ok)).unwrap()),
+            format!("{:?}", Environment::read(Some(&plain)).unwrap())
+        );
+        for bad in [
+            json!({"observed":{"cloudCover":"x"}}),
+            json!({"observed":[]}),
+            json!({"source":"x"}),
+        ] {
+            assert!(Environment::read(Some(&bad)).is_err(), "{bad}");
+        }
     }
 }
