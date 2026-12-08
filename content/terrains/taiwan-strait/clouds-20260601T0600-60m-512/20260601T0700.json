@@ -1,0 +1,12 @@
+{
+  "time": "2026-06-01T07:00:00Z",
+  "file": "20260601T0700.png",
+  "scanStart": "2026-06-01T07:00:21Z",
+  "scanEnd": "2026-06-01T07:09:40Z",
+  "sources": {
+    "CMSK": "https://noaa-himawari9.s3.amazonaws.com/AHI-L2-FLDK-Clouds/2026/06/01/0700/AHI-CMSK_v1r1_h09_s202606010700211_e202606010709405_c202606010715201.nc",
+    "CHGT": "https://noaa-himawari9.s3.amazonaws.com/AHI-L2-FLDK-Clouds/2026/06/01/0700/AHI-CHGT_v1r1_h09_s202606010700211_e202606010709405_c202606010715201.nc"
+  },
+  "validPercent": 99.27,
+  "cloudyPercent": 41.02
+}
