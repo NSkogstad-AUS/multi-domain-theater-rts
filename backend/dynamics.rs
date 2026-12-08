@@ -213,6 +213,8 @@ pub struct Environment {
     pub(crate) wind: [f64; 2],    // toward east/north, m/s at 10 m above ground
     pub(crate) current: [f64; 2], // toward east/north, m/s
     pub(crate) sea_state: f64,
+    /// Peak 10 m wind, m/s: the reported gust, else 1.3 × the mean.
+    pub(crate) gust: f64,
 }
 
 /// WMO code 3700 sea state for a significant wave height in metres.
@@ -261,8 +263,10 @@ impl Environment {
                 (number(&x[bearing], &format!("{key} {bearing}"), 0., 360.)? + flip).to_radians();
             Ok([speed * toward.sin(), speed * toward.cos()])
         };
+        let wind = vector("wind", "from", 60., 180.)?;
         Ok(Self {
-            wind: vector("wind", "from", 60., 180.)?,
+            gust: 1.3 * wind[0].hypot(wind[1]),
+            wind,
             current: vector("current", "toward", 5., 0.)?,
             sea_state: match v.get("seaState") {
                 Some(s) => number(s, "seaState", 0., 9.)?,
