@@ -146,8 +146,8 @@ impl Weather {
         })
     }
 
-    /// One square at `t` seconds into the grid: [wind e, wind n, current e, current n, wave height].
-    fn square(&self, east: i64, north: i64, t: f64) -> Option<[f64; 5]> {
+    /// One square at `t` seconds into the grid: [wind e, wind n, current e, current n, wave height, gust].
+    fn square(&self, east: i64, north: i64, t: f64) -> Option<[f64; 6]> {
         let rows = self.cells.get(&(east, north))?;
         let h = (t / 3600.).clamp(0., (self.hours - 1) as f64);
         let (h0, f) = (h.floor() as usize, h.fract());
@@ -155,6 +155,10 @@ impl Weather {
         let x = |c: usize| lerp(a[c], b[c], f, c == WIND_FROM || c == CURRENT_TOWARD);
         let (mut wind, mut from, mut current, mut waves) =
             (x(WIND), x(WIND_FROM), x(CURRENT), x(WAVES));
+        let gust = match x(GUSTS) {
+            g if g.is_finite() => g.max(wind),
+            _ => 1.3 * wind,
+        };
         if self.turbulence {
             let n = |channel| noise(t, east, north, channel);
             // Gust ≈ mean + 3σ; without a reported gust assume 10 % turbulence.
@@ -172,7 +176,7 @@ impl Weather {
             vector(wind, from + 180.),
             vector(current, x(CURRENT_TOWARD)),
         );
-        Some([w[0], w[1], c[0], c[1], waves])
+        Some([w[0], w[1], c[0], c[1], waves, gust])
     }
 
     /// Conditions at `position` (east, north, ...) and sim `time`, over `base`.
@@ -182,8 +186,8 @@ impl Weather {
         let (gx, gy) = (position[0] / self.step - 0.5, position[1] / self.step - 0.5);
         let (i, j) = (gx.floor(), gy.floor());
         let (fx, fy) = (gx - i, gy - j);
-        let mut sum = [0f64; 5];
-        let mut weight = [0f64; 5];
+        let mut sum = [0f64; 6];
+        let mut weight = [0f64; 6];
         for (di, dj, w) in [
             (0, 0, (1. - fx) * (1. - fy)),
             (1, 0, fx * (1. - fy)),
@@ -193,7 +197,7 @@ impl Weather {
             let Some(row) = self.square(i as i64 + di, j as i64 + dj, t) else {
                 continue;
             };
-            for c in 0..5 {
+            for c in 0..6 {
                 if row[c].is_finite() && w > 0. {
                     sum[c] += row[c] * w;
                     weight[c] += w;
@@ -210,6 +214,9 @@ impl Weather {
         }
         if let Some(height) = mean(4) {
             env.sea_state = sea_state(height);
+        }
+        if let Some(gust) = mean(5) {
+            env.gust = gust;
         }
         env
     }
