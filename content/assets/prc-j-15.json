@@ -16,6 +16,16 @@
     5.9
   ],
   "sensorRange": 120000,
+  "weapons": [
+    {
+      "name": "PL-12",
+      "kind": "aam",
+      "range": 100000,
+      "speed": 1200,
+      "pk": 0.55,
+      "rounds": 4
+    }
+  ],
   "dynamics": {
     "airframe": "fixed-wing",
     "stallSpeed": 70
