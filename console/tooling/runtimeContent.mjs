@@ -34,6 +34,26 @@ export function copyRuntimeContent(source, destination) {
         name.endsWith(".json")
       )
         cpSync(join(from, name), join(to, name));
+    // Satellite packs are offline runtime data. Keep cached full-disk source
+    // chunks and unrelated image directories out of the web bundle.
+    for (const pack of readdirSync(from, { withFileTypes: true })) {
+      if (!pack.isDirectory() || !/^clouds-[a-zA-Z0-9-]+$/.test(pack.name))
+        continue;
+      const cloudRoot = join(from, pack.name);
+      const manifestPath = join(cloudRoot, "manifest.json");
+      if (!existsSync(manifestPath)) continue;
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      if (
+        !Array.isArray(manifest.frames) ||
+        !manifest.frames.every((frame) => /^\d{8}T\d{4}\.png$/.test(frame.file))
+      )
+        throw new Error(`Unsupported satellite cloud path for ${entry.name}`);
+      const cloudOutput = join(to, pack.name);
+      mkdirSync(cloudOutput, { recursive: true });
+      cpSync(manifestPath, join(cloudOutput, "manifest.json"));
+      for (const { file } of manifest.frames)
+        cpSync(join(cloudRoot, file), join(cloudOutput, file));
+    }
     if (existsSync(join(from, "land-source/receipt.json"))) {
       mkdirSync(join(to, "land-source"), { recursive: true });
       cpSync(
