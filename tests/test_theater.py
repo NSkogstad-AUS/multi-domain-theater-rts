@@ -272,7 +272,7 @@ class TheaterIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def start(self,*extra):
         self.process=await asyncio.create_subprocess_exec(*SERVER,
-            '--port',str(self.port),'--log',str(self.log),*extra,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
+            '--port',str(self.port),'--log',str(self.log),'--scenario','northern-passage',*extra,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
         for _ in range(100):
             try:
                 self.ws=await connect(f'ws://127.0.0.1:{self.port}',proxy=None,max_size=2_000_000)
