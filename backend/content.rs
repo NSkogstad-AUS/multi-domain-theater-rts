@@ -95,6 +95,21 @@ pub fn validate_definitions(definitions: &Value) -> Result<BTreeMap<String, Defi
         if let Some(v) = d.get("amphibious") {
             ensure!(v.is_boolean(), "amphibious must be true or false");
         }
+        if let Some(v) = d.get("weapons") {
+            let list = v.as_array().context("weapons must be a list")?;
+            ensure!(list.len() <= 4, "At most 4 weapons per platform");
+            for w in list {
+                text(&w["name"], "weapon name", 1, 100)?;
+                ensure!(
+                    ["sam", "aam", "anti-ship"].contains(&w["kind"].as_str().unwrap_or("")),
+                    "Weapon kind must be sam, aam or anti-ship"
+                );
+                number(&w["range"], "weapon range", 1000., 1_000_000.)?;
+                number(&w["speed"], "weapon speed", 50., 5000.)?;
+                number(&w["pk"], "weapon pk", 0., 1.)?;
+                number(&w["rounds"], "weapon rounds", 0., 200.)?;
+            }
+        }
         for k in [
             "maxSpeed",
             "cruiseSpeed",
