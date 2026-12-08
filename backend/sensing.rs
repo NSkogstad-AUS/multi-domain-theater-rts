@@ -10,16 +10,21 @@
 //!   surface and air sensors (hull sonar, sonobuoys) at `SONAR_SHARE` of theirs.
 //! - Subsurface sensors do not see aircraft or ground units.
 //!
-//! Range is the platform's `sensorRange`; weather, emissions control, target
-//! size and jamming are not modelled.
-use crate::world::{Domain, Entity, Terrain, World, DT};
+//! - Fixed sites from the terrain pack (`combat::Site`) with a radar look
+//!   like ground units, from their antenna height, and never find submarines.
+//! - Weather: sea clutter shortens radar range against ships and boats, and
+//!   rough water shortens sonar range (see `clutter`, `sonar`).
+//!
+//! Range is the platform's `sensorRange` or the site's radar range; emissions
+//! control, target size and jamming are not modelled.
+use crate::world::{Domain, Entity, Position, Terrain, World, DT};
 
 /// Seconds between detection sweeps.
 const SWEEP: f64 = 1.;
 /// Antenna height above a ship, vehicle or the ground, metres.
 const MAST: f64 = 20.;
 /// Share of sensor range against submerged targets for surface and air sensors.
-// ponytail: flat share; a real model needs sonar type, sea state and depth.
+// ponytail: flat share; a real model needs sonar type and depth.
 const SONAR_SHARE: f64 = 0.1;
 const TERRAIN_SAMPLES: usize = 24;
 pub const BLUE: u8 = 1;
@@ -33,34 +38,58 @@ pub fn side(team: &str) -> u8 {
     }
 }
 
-/// Antenna or target height above sea level used for the radar horizon.
-fn height(e: &Entity) -> f64 {
-    match e.domain {
-        Domain::Air => e.position[2].max(0.),
-        _ => e.position[2].max(0.) + MAST,
+/// Share of radar range left against a surface target at a sea state.
+// ponytail: one linear factor; real clutter depends on band, grazing angle and target size.
+pub fn clutter(sea_state: f64) -> f64 {
+    (1. - 0.08 * sea_state).max(0.4)
+}
+/// Share of sonar range left at a sea state (flow and wave noise).
+pub fn sonar(sea_state: f64) -> f64 {
+    (1. - 0.1 * sea_state).max(0.3)
+}
+
+/// A sensor: where it is, what carries it and how far it reaches.
+pub struct Sensor {
+    pub position: Position,
+    pub domain: Domain,
+    pub range: f64,
+    /// A fixed site: no sonar at all.
+    pub site: bool,
+}
+impl From<&Entity> for Sensor {
+    fn from(e: &Entity) -> Self {
+        Self { position: e.position, domain: e.domain, range: e.sensor_range, site: false }
     }
 }
 
-/// Whether `s` can detect `t` now.
-pub fn detects(s: &Entity, t: &Entity, terrain: &Terrain) -> bool {
-    let range = s.sensor_range;
+/// Whether `s` can detect `t` now, with the sea state at the target.
+pub fn detects(s: &Sensor, t: &Entity, terrain: &Terrain, sea_state: f64) -> bool {
     let d = ((s.position[0] - t.position[0]).powi(2) + (s.position[1] - t.position[1]).powi(2))
         .sqrt();
+    let range = match (s.domain, t.domain) {
+        _ if s.site && t.domain == Domain::Subsurface => return false,
+        (Domain::Ground, Domain::Subsurface) => return false,
+        (Domain::Subsurface, Domain::Air | Domain::Ground) => return false,
+        (Domain::Subsurface, _) => return d <= s.range * sonar(sea_state),
+        (_, Domain::Subsurface) => s.range * SONAR_SHARE * sonar(sea_state),
+        (_, Domain::Surface) => s.range * clutter(sea_state),
+        _ => s.range,
+    };
     if range <= 0. || d > range {
         return false;
     }
-    let submerged = t.domain == Domain::Subsurface;
-    match (s.domain, t.domain) {
-        (Domain::Subsurface, Domain::Air | Domain::Ground) => return false,
-        (Domain::Subsurface, _) => return true,
-        _ if submerged => return d <= range * SONAR_SHARE,
-        _ => (),
+    if t.domain == Domain::Subsurface {
+        return true;
     }
-    let (hs, ht) = (height(s), height(t));
-    if d > 4120. * (hs.sqrt() + ht.sqrt()) {
+    let zs = s.position[2].max(0.) + if s.domain == Domain::Air { 0. } else { MAST };
+    let ht = match t.domain {
+        Domain::Air => t.position[2].max(0.),
+        _ => t.position[2].max(0.) + MAST,
+    };
+    if d > 4120. * (zs.sqrt() + ht.sqrt()) {
         return false;
     }
-    let (zs, zt) = (s.position[2].max(0.) + if s.domain == Domain::Air { 0. } else { MAST }, t.position[2].max(0.) + 2.);
+    let zt = t.position[2].max(0.) + 2.;
     (1..TERRAIN_SAMPLES).all(|i| {
         let f = i as f64 / TERRAIN_SAMPLES as f64;
         let p = [
