@@ -15,5 +15,15 @@
     4
   ],
   "sensorRange": 200000,
+  "weapons": [
+    {
+      "name": "HQ-9B",
+      "kind": "sam",
+      "range": 250000,
+      "speed": 1400,
+      "pk": 0.7,
+      "rounds": 8
+    }
+  ],
   "description": "Long-range surface-to-air battery. HT-233 engagement radar; HQ-9B reported to about 250 km. Shown capped at 200 km."
 }
