@@ -15,5 +15,15 @@
     3.5
   ],
   "sensorRange": 170000,
+  "weapons": [
+    {
+      "name": "PAC-3 MSE",
+      "kind": "sam",
+      "range": 60000,
+      "speed": 1300,
+      "pk": 0.8,
+      "rounds": 16
+    }
+  ],
   "description": "Long-range air-defence battery. AN/MPQ-65 radar; PAC-3 MSE interceptors. Moves by road between sites."
 }
