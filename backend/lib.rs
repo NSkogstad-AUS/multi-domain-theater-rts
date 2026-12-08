@@ -3,6 +3,7 @@ pub mod dynamics;
 pub mod harbour;
 pub mod weather;
 pub mod logistics;
+pub mod combat;
 pub mod sensing;
 pub mod world;
 
