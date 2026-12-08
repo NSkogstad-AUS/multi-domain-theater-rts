@@ -527,6 +527,22 @@ impl World {
                 self.entities.clone_from(&self.initial);
                 self.restart();
             }
+            "seek" => {
+                let time = c["time"].as_f64().context("Seek needs a time")?;
+                let i = self
+                    .history
+                    .iter()
+                    .rposition(|f| f.tick as f64 * DT <= time + 1e-9)
+                    .context("Nothing recorded that early")?;
+                self.history.truncate(i + 1);
+                let f = self.history[i].clone();
+                (self.tick, self.entities, self.sites, self.missiles) =
+                    (f.tick, f.entities, f.sites, f.missiles);
+                (self.missile_seq, self.rng, self.events, self.harbour) =
+                    (f.missile_seq, f.rng, f.events, f.harbour);
+                self.running = false;
+                self.revision += 1;
+            }
             "rate" => {
                 let rate = c["value"].as_u64().context("Rate must be 1, 4 or 16")?;
                 ensure!([1, 4, 16].contains(&rate), "Rate must be 1, 4 or 16");
