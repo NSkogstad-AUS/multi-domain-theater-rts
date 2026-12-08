@@ -25,11 +25,15 @@ const icons = {
     '<circle cx="12" cy="4" r="2"/><path d="M12 6v15M7 10h10M3 14v3q9 9 18 0v-3M3 14l4 2m14-2-4 2"/><path stroke-width="2" d="M2 23h20"/>',
   radar:
     '<path d="M5 9a9 9 0 0 0 10 10ZM10 14l6-6M14 4l6 6M15 3l1 1M20 8l1 1"/>',
+  phasedArray:
+    '<path d="m5 3 14 3v12l-14-3ZM8 4v12m4-11v12m4-11v12M5 7l14 3M5 11l14 3M12 17v5M7 22h10"/>',
   missile:
     '<path fill="currentColor" stroke="none" d="M12 1 15 6v12l3 4H6l3-4V6Z"/>',
   military: "",
 };
 export function installationIcon(place: ReferencePlace) {
+  if (place.radar?.antennaType === "phased-array") return "phasedArray";
+  if (place.radar) return "radar";
   const name = `${place.name} ${place.localName ?? ""}`;
   switch (place.kind) {
     case "airbase":
@@ -91,6 +95,63 @@ const unitIcons: Record<string, string> = {
   "survey-uuv": text("UUV"),
   "recon-vehicle": '<path d="M1 21 23 3"/>',
   "field-station": text("OP"),
+  "amphibious-assault-ship": text("LHA"),
+  "roro-ferry": text("RO"),
+  "aircraft-carrier": text("CV"),
+  "armoured-vehicle": '<ellipse cx="12" cy="12" rx="8" ry="4"/>',
+  "transport-aircraft": icons.aircraft,
+  // Named ROC / PRC platforms: hull or role code inside the frame.
+  "roc-f-16v": text("F"),
+  "roc-mirage-2000-5": text("F"),
+  "roc-f-ck-1": text("F"),
+  "roc-p-3c": text("P"),
+  "roc-e-2k": text("AEW"),
+  "roc-c-130h": text("C"),
+  "roc-mq-9b": text("UAV"),
+  "roc-ah-64e": text("AH"),
+  "roc-uh-60m": text("UH"),
+  "roc-keelung-ddg": text("DDG"),
+  "roc-cheng-kung-ffg": text("FFG"),
+  "roc-kang-ding-ffg": text("FFG"),
+  "roc-tuo-chiang": text("PGG"),
+  "roc-yu-shan-lpd": text("LPD"),
+  "roc-panshi-aor": text("AOR"),
+  "roc-hai-kun-ss": text("SS"),
+  "roc-hai-lung-ss": text("SS"),
+  "roc-m1a2t": text("MBT"),
+  "roc-cm-34": text("IFV"),
+  "roc-m142-himars": text("MRL"),
+  "roc-patriot-pac3": text("SAM"),
+  "roc-hf-coastal": text("SSM"),
+  "prc-j-20": text("F"),
+  "prc-j-16": text("F"),
+  "prc-j-10c": text("F"),
+  "prc-j-15": text("F"),
+  "prc-h-6k": text("B"),
+  "prc-kj-500": text("AEW"),
+  "prc-kq-200": text("P"),
+  "prc-y-20": text("C"),
+  "prc-wz-7": text("UAV"),
+  "prc-z-20": text("UH"),
+  "prc-z-10": text("AH"),
+  "prc-fujian-cv": text("CV"),
+  "prc-shandong-cv": text("CV"),
+  "prc-type-055": text("CG"),
+  "prc-type-052d": text("DDG"),
+  "prc-type-054a": text("FFG"),
+  "prc-type-056a": text("FS"),
+  "prc-type-022": text("PGG"),
+  "prc-type-075": text("LHD"),
+  "prc-type-071": text("LPD"),
+  "prc-type-072a": text("LST"),
+  "prc-type-901": text("AOE"),
+  "prc-type-039a": text("SS"),
+  "prc-type-093": text("SSN"),
+  "prc-ztz-99a": text("MBT"),
+  "prc-ztd-05": text("AAV"),
+  "prc-phl-16": text("MRL"),
+  "prc-hq-9b": text("SAM"),
+  "prc-yj-12b": text("SSM"),
 };
 export const TEAM_AFFILIATION: Record<Team, Affiliation> = {
   blue: "friend",
@@ -110,12 +171,12 @@ export function unitSymbol(
 }
 
 // Planning envelopes for hostile sites. Radar coverage follows terrain and
-// earth curvature; mast height and missile range are nominal, not unit-specific
-// intelligence. ponytail: one public range for every coastal anti-ship site;
-// per-site ranges need a sourced dataset.
+// earth curvature; ranges come from the system types in the terrain pack's
+// threats.json (publicly reported figures), assigned per site as an exercise
+// assumption, else a labelled generic default. Mast height is nominal.
 export const LOW_FLYER_ALTITUDE = 150; // m above the ground or sea beneath the target
 export const RADAR_MAST = 30; // m above ground, assumed antenna height
-export const ANTI_SHIP_RANGE = 280000; // m, public estimates for YJ-62 class
+export const ANTI_SHIP_RANGE = 280000; // m, export C-602 figure; used without threats.json
 const EFFECTIVE_EARTH = (4 / 3) * 6371000; // m, standard refraction
 /** 4/3-earth radar horizon against a target at LOW_FLYER_ALTITUDE, metres. */
 export const radarHorizon = (groundAltitude: number) =>
@@ -137,6 +198,7 @@ export function radarCoverage(
   step = 1000,
   limit = 600000,
 ) {
+  limit = Math.floor(limit / step) * step;
   const antenna = Math.max(0, ground(east, north)) + RADAR_MAST;
   return Array.from({ length: bearings }, (_, b) => {
     const a = (b / bearings) * 2 * Math.PI,
@@ -155,17 +217,153 @@ export function radarCoverage(
     return limit;
   });
 }
+// Without threats.json; per-type instrumented ranges live there.
+export const RADAR_RANGE = 300000; // m, instrumented (slant) range of a coastal surveillance radar
+/**
+ * Altitude above sea level of the radar's slant-range dome at ground distance
+ * `d`: the sphere of radius `range` around the antenna, lifted by the 4/3
+ * earth's drop so it matches radarFloor.
+ */
+export const domeHeight = (antenna: number, d: number, range = RADAR_RANGE) =>
+  antenna +
+  (d * d) / (2 * EFFECTIVE_EARTH) +
+  Math.sqrt(Math.max(0, range * range - d * d));
+export type RadarFloor = {
+  antenna: number;
+  bearings: number;
+  steps: number;
+  step: number;
+  /** Lowest visible target altitude above sea level, [bearing * steps + step]. */
+  floor: Float32Array;
+  /** Ground (sea clamped to 0) under the same samples. */
+  surface: Float32Array;
+};
+/**
+ * 3D coverage: for each bearing (counter-clockwise from east) and range step
+ * (step i at (i + 1) * `step` metres), the lowest altitude above sea level at
+ * which a target is in line of sight of the antenna over terrain and the 4/3
+ * earth. Below it the target hides in a terrain or horizon shadow.
+ */
+export function radarFloor(
+  ground: (east: number, north: number) => number,
+  east: number,
+  north: number,
+  bearings = 360,
+  step = 1000,
+  range = RADAR_RANGE,
+): RadarFloor {
+  const steps = Math.floor(range / step),
+    antenna = Math.max(0, ground(east, north)) + RADAR_MAST,
+    floor = new Float32Array(bearings * steps),
+    surface = new Float32Array(bearings * steps);
+  for (let b = 0; b < bearings; b++) {
+    const a = (b / bearings) * 2 * Math.PI,
+      dx = Math.cos(a),
+      dy = Math.sin(a);
+    // Steepest sight-line slope (relative to the antenna, curvature removed) so far.
+    let mask = -Infinity;
+    for (let s = 0; s < steps; s++) {
+      const d = (s + 1) * step,
+        g = Math.max(0, ground(east + dx * d, north + dy * d)),
+        drop = (d * d) / (2 * EFFECTIVE_EARTH),
+        i = b * steps + s;
+      surface[i] = g;
+      floor[i] = Math.max(g, antenna + mask * d + drop);
+      mask = Math.max(mask, (g - drop - antenna) / d);
+    }
+  }
+  return { antenna, bearings, steps, step, floor, surface };
+}
+/** A system type from a terrain pack's threats.json. */
+export type ThreatSystem = {
+  name: string;
+  kind: "radar" | "missile";
+  role: string;
+  /** Metres: instrumented (slant) range for radars, engagement range for missiles. */
+  range: number;
+  reported: string;
+  sources: { name: string; url: string }[];
+};
+export type ThreatCatalogue = {
+  defaults: { radar: string; antiShip: string; airDefence?: string };
+  systems: Record<string, ThreatSystem>;
+  /** Catalogue place id -> system id: the exercise's assumption for that site. */
+  sites: Record<string, string>;
+};
+type Role = "radar" | "antiShip" | "airDefence";
+const FALLBACK: Record<Role, ThreatSystem> = {
+  radar: {
+    name: "Generic coastal surveillance radar",
+    kind: "radar",
+    role: "Surveillance radar",
+    range: RADAR_RANGE,
+    reported: "Nominal planning assumption.",
+    sources: [],
+  },
+  antiShip: {
+    name: "Generic coastal anti-ship missile",
+    kind: "missile",
+    role: "Coastal anti-ship missile",
+    range: ANTI_SHIP_RANGE,
+    reported: "Export C-602 figure.",
+    sources: [],
+  },
+  airDefence: {
+    name: "Generic long-range SAM",
+    kind: "missile",
+    role: "Long-range surface-to-air missile",
+    range: 200000,
+    reported: "HQ-9 family figure.",
+    sources: [],
+  },
+};
+
+/**
+ * A hostile site's envelope: an assigned system from `catalogue.sites`, else
+ * the generic default for what its name says it is. `range` retains the
+ * low-flyer horizon reference for radars; displayed maximum-range rings and
+ * domes use `system.range` instead.
+ */
 export function threat(
   place: ReferencePlace,
   groundAltitude: number,
-): { kind: "radar" | "missile"; range: number } | null {
+  catalogue?: ThreatCatalogue | null,
+): {
+  kind: "radar" | "missile";
+  range: number;
+  system: ThreatSystem;
+  assigned: boolean;
+} | null {
+  const envelope = (system: ThreatSystem, assigned: boolean) => ({
+    kind: system.kind,
+    range:
+      system.kind === "radar"
+        ? Math.min(radarHorizon(groundAltitude), system.range)
+        : system.range,
+    system,
+    assigned,
+  });
+  const assigned = place.id && catalogue?.systems[catalogue.sites[place.id]];
+  if (assigned) return envelope(assigned, true);
+  const fallback = (role: Role) =>
+    envelope(
+      catalogue?.systems[catalogue.defaults[role] ?? ""] ?? FALLBACK[role],
+      false,
+    );
   const name = `${place.name} ${place.localName ?? ""}`;
   const icon = installationIcon(place);
   // Weather radars are not threats; OTH radars see the whole theatre.
   if (icon === "radar" && !/气象|weather|meteorolog|OTH/i.test(name))
-    return { kind: "radar", range: radarHorizon(groundAltitude) };
+    return fallback("radar");
   if (icon === "missile" && /反舰|岸基|CDMF|anti-ship/i.test(name))
-    return { kind: "missile", range: ANTI_SHIP_RANGE };
+    return fallback("antiShip");
+  // Air-defence bases and brigades by name; mobile units (快艇) are not sites.
+  if (
+    icon !== "radar" &&
+    /防空|地空|air defen[cs]e/i.test(name) &&
+    !/快艇/.test(name)
+  )
+    return fallback("airDefence");
   return null;
 }
 /**
@@ -207,6 +405,31 @@ function margin({ east, north, ranges }: Envelope, e: number, n: number) {
     ranges[(i + 1) % ranges.length] * t -
     Math.hypot(de, dn)
   );
+}
+/**
+ * Split outline segments (flat [e0, n0, e1, n1, ...] pairs of endpoints) into
+ * the edge of the combined coverage and the arcs lying more than `slack`
+ * metres inside one of `others`, which add clutter without adding coverage.
+ */
+export function splitCovered(
+  segments: number[],
+  others: Envelope[],
+  slack = 1000,
+) {
+  const reach = others.map((o) => Math.max(...o.ranges)),
+    edge: number[] = [],
+    covered: number[] = [];
+  for (let i = 0; i + 3 < segments.length; i += 4) {
+    const e = (segments[i] + segments[i + 2]) / 2,
+      n = (segments[i + 1] + segments[i + 3]) / 2,
+      inside = others.some(
+        (o, k) =>
+          Math.hypot(e - o.east, n - o.north) < reach[k] &&
+          margin(o, e, n) > slack,
+      );
+    (inside ? covered : edge).push(...segments.slice(i, i + 4));
+  }
+  return { edge, covered };
 }
 /**
  * Fold rings lying mostly (`share` of their area) inside a larger ring's group

@@ -49,7 +49,11 @@ export function referenceLabelLayout(
     const distance = point.distanceTo(camera);
     const facility = siteKind(p.kind);
     if (!active.has(index) && !include(p)) continue;
-    if (!active.has(index) && distance > (ranges[p.kind ?? ""] ?? 60000))
+    if (
+      !active.has(index) &&
+      !p.radar &&
+      distance > (ranges[p.kind ?? ""] ?? 60000)
+    )
       continue;
     const screen = project(point);
     if (
@@ -78,8 +82,10 @@ export function referenceLabelLayout(
       height: 26,
       priority: active.has(index)
         ? -100
-        : (priorities[p.kind ?? ""] ?? 9) -
-          Math.min(0.8, Math.log10(Math.max(1, p.population ?? 0)) / 10),
+        : p.radar
+          ? 0
+          : (priorities[p.kind ?? ""] ?? 9) -
+            Math.min(0.8, Math.log10(Math.max(1, p.population ?? 0)) / 10),
     });
   }
   candidates.sort((a, b) => a.priority - b.priority || a.index - b.index);
@@ -93,6 +99,9 @@ export function referenceLabelLayout(
       a.y + a.height + 4 > b.y;
     if (
       !active.has(candidate.index) &&
+      // Fixed station symbols, like scenario airfields, stay at their mapped
+      // points even near another facility. Zoom separates close neighbours.
+      !places[candidate.index].radar &&
       [...occupied, ...result].some((r) => overlap(candidate, r))
     )
       continue;
