@@ -2,19 +2,19 @@
   "schemaVersion": 1,
   "id": "coastal-watch",
   "name": "Coastal Watch",
-  "subtitle": "Lofoten · compact observation exercise",
+  "subtitle": "Taitung coast · compact observation exercise",
   "description": "A smaller scenario using the same terrain pack. A support vessel, UUV, helicopter and ground team operate independently. Designed as a simple starting point for your own scenarios.",
-  "terrain": "lofoten",
+  "terrain": "taiwan-strait",
   "startTimeUTC": "2026-06-01T06:00:00Z",
   "camera": {
     "position": [
-      19000,
-      19000,
+      99000,
+      -103500,
       24000
     ],
     "target": [
-      0,
-      0,
+      80000,
+      -122500,
       1500
     ]
   },
@@ -25,24 +25,24 @@
       "type": "utility-helicopter",
       "team": "blue",
       "position": [
-        3500,
-        4000,
+        83500,
+        -118500,
         600
       ],
       "route": [
         [
-          5500,
-          6000,
+          85500,
+          -116500,
           750
         ],
         [
-          8000,
-          3000,
+          88000,
+          -119500,
           600
         ],
         [
-          3500,
-          4000,
+          83500,
+          -118500,
           600
         ]
       ],
@@ -55,29 +55,29 @@
       "type": "support-vessel",
       "team": "blue",
       "position": [
-        1000,
-        -9000,
+        81000,
+        -131500,
         0
       ],
       "route": [
         [
-          4500,
-          -7500,
+          84500,
+          -130000,
           0
         ],
         [
-          2500,
-          -4000,
+          82500,
+          -126500,
           0
         ],
         [
-          -2000,
-          -6000,
+          78000,
+          -128500,
           0
         ],
         [
-          1000,
-          -9000,
+          81000,
+          -131500,
           0
         ]
       ],
@@ -90,29 +90,29 @@
       "type": "survey-uuv",
       "team": "blue",
       "position": [
-        3500,
-        -3000,
+        83500,
+        -125500,
         -55
       ],
       "route": [
         [
-          5000,
-          -3500,
+          85000,
+          -126000,
           -65
         ],
         [
-          5000,
-          -5000,
+          85000,
+          -127500,
           -80
         ],
         [
-          3000,
-          -5000,
+          83000,
+          -127500,
           -80
         ],
         [
-          3500,
-          -3000,
+          83500,
+          -125500,
           -55
         ]
       ],
@@ -125,29 +125,29 @@
       "type": "recon-vehicle",
       "team": "blue",
       "position": [
-        -4000,
-        4000,
+        76000,
+        -118500,
         0
       ],
       "route": [
         [
-          -3500,
-          4500,
+          76500,
+          -118000,
           0
         ],
         [
-          -3000,
-          4000,
+          77000,
+          -118500,
           0
         ],
         [
-          -3500,
-          3500,
+          76500,
+          -119000,
           0
         ],
         [
-          -4000,
-          4000,
+          76000,
+          -118500,
           0
         ]
       ],
@@ -160,8 +160,8 @@
       "type": "field-station",
       "team": "blue",
       "position": [
-        -4500,
-        4000,
+        75500,
+        -118500,
         0
       ],
       "route": [],
@@ -171,34 +171,34 @@
   ],
   "labels": [
     {
-      "name": "AUSTVÅGØYA",
+      "name": "COASTAL HILLS",
       "position": [
-        0,
-        6000,
+        80000,
+        -116500,
         650
       ]
     },
     {
       "name": "OUTER CHANNEL",
       "position": [
-        2500,
-        -8500,
+        82500,
+        -131000,
         0
       ]
     },
     {
       "name": "WESTERN APPROACH",
       "position": [
-        -10000,
-        -4500,
+        70000,
+        -127000,
         0
       ]
     },
     {
-      "name": "EASTERN RIDGE",
+      "name": "EASTERN SHELF",
       "position": [
-        8000,
-        6500,
+        88000,
+        -116000,
         500
       ]
     }
@@ -209,33 +209,33 @@
       "kind": "road",
       "points": [
         [
-          -4500,
-          4000,
+          75500,
+          -118500,
           0
         ],
         [
-          -4000,
-          4000,
+          76000,
+          -118500,
           0
         ],
         [
-          -3500,
-          4500,
+          76500,
+          -118000,
           0
         ],
         [
-          -3000,
-          4000,
+          77000,
+          -118500,
           0
         ],
         [
-          -3500,
-          3500,
+          76500,
+          -119000,
           0
         ],
         [
-          -4000,
-          4000,
+          76000,
+          -118500,
           0
         ]
       ]
@@ -245,23 +245,23 @@
       "kind": "road",
       "points": [
         [
-          0,
-          4500,
+          80000,
+          -118000,
           0
         ],
         [
-          500,
-          5000,
+          80500,
+          -117500,
           0
         ],
         [
-          800,
-          4000,
+          80800,
+          -118500,
           0
         ],
         [
-          0,
-          4500,
+          80000,
+          -118000,
           0
         ]
       ]
