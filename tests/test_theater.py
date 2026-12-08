@@ -6,6 +6,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -77,12 +78,27 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(complete['status'],'orbiting')
         self.assertAlmostEqual(complete['position'][2],2000,delta=5)
 
-    def test_subsurface_altitude_stays_feasible_and_ground_follows_heightfield(self):
+    def test_subsurface_altitude_stays_feasible_and_ground_follows_road_or_heightfield(self):
         frame=run_core(self.catalog,commands=[{'action':'play'}],steps=500)[-1]
         terrain=self.catalog.terrains['taiwan-strait']
         for asset in frame['assets']:
             floor=terrain.sample(*asset['position'][:2])
-            if asset['domain']=='ground': self.assertAlmostEqual(asset['position'][2],floor+1.5,places=3)
+            if asset['domain']=='ground':
+                path=asset.get('roadPath')
+                if path:
+                    # Road geometry uses finer land samples than the physics
+                    # DEM and may include bridges. Stay on its actual 3D path.
+                    def distance(a,b):
+                        p=asset['position']
+                        v=[y-x for x,y in zip(a,b)]
+                        length_squared=sum(x*x for x in v)
+                        along=sum((x-y)*z for x,y,z in zip(p,a,v))
+                        t=max(0,min(1,along/max(1e-9,length_squared)))
+                        return math.dist(p,[x+t*y for x,y in zip(a,v)])
+                    pairs=list(zip(path,path[1:])) or [(path[0],path[0])]
+                    self.assertLess(min(distance(a,b) for a,b in pairs),.01)
+                else:
+                    self.assertAlmostEqual(asset['position'][2],floor+1.5,places=3)
             if asset['domain']=='subsurface':
                 clearance=self.catalog.definitions[asset['type']]['clearance']
                 self.assertGreaterEqual(asset['position'][2]+.001,floor+clearance)
