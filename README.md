@@ -173,7 +173,7 @@ npm test --prefix console
 npm run build --prefix console
 npm run format:check --prefix console
 ```
-sss
+ssss
 Tests run the actual Rust backend, C++ reference executables and local WebSocket gateways. They cover fixed stepping, pause/rate/reset, vertical waypoints, domain clearance, content discovery/validation, aggregate budgets, reload-generation boundaries, same-URL terrain revisions, scenario switching, unit editing, recording/replay, and the original survey/fault tests. Set `THEATER_ENGINE` and `THEATER_SERVER` to override the theater test executables when checking the reference implementation.
 
 For reproducible backend timing, see [performance measurements](docs/PERFORMANCE.md). Browser frame rate and GPU terrain rendering require separate profiling.
